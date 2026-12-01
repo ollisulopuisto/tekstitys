@@ -78,6 +78,7 @@ from app.models.review import (
     unlock_file,
 )
 from app.views.caption_panel import CaptionPanelWidget, format_timestamp
+from app.views.command_palette import CommandPalette, action_rows
 from app.views.settings_dialog import OrukeetSettingsDialog
 from app.services import vision_frames
 from app.views.thumbnail_panel import ThumbnailPanel
@@ -1906,6 +1907,7 @@ class MainWindow(QMainWindow):
         """Menu bar with the standard shortcuts. Each item presses the button it
         names, so that button's own enabled state decides whether it does anything."""
         panel = self.caption_panel
+        self._menu_actions: list[QAction] = []
         bar = self.menuBar()
         bar.setStyleSheet(
             "QMenuBar { background-color: #18181b; color: #f4f4f5; } "
@@ -1929,6 +1931,7 @@ class MainWindow(QMainWindow):
                 item.setMenuRole(role)
             item.triggered.connect(lambda _checked=False: action())
             menu.addAction(item)
+            self._menu_actions.append(item)
 
         file_menu = bar.addMenu("File")
         add(
@@ -1996,6 +1999,8 @@ class MainWindow(QMainWindow):
             lambda: self.timeline_scroll.zoom_by(0.8),
         )
         add(view_menu, "Fit Timeline", "Ctrl+0", self.timeline_scroll.fit)
+        view_menu.addSeparator()
+        add(view_menu, "Command Palette…", "Ctrl+K", self.show_command_palette)
 
         caption_menu = bar.addMenu("Captions")
         add(caption_menu, "Transcribe", "Ctrl+T", press(panel.btn_transcribe))
@@ -2028,6 +2033,17 @@ class MainWindow(QMainWindow):
             QAction.MenuRole.AboutRole,
         )
         add(help_menu, "What's New…", None, self.show_whats_new)
+
+    def show_command_palette(self) -> None:
+        """Cmd/Ctrl+K: jump to a caption or run a menu action."""
+        if getattr(self, "_palette", None) is None:
+            self._palette = CommandPalette(
+                self,
+                lambda: self.project.segments,
+                lambda: action_rows(self._menu_actions),
+                self._on_segment_selected,
+            )
+        self._palette.open_palette()
 
     def _show_about(self) -> None:
         """About Tekstitys: name, running version, what the app is for."""
