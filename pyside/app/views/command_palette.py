@@ -44,28 +44,29 @@ LABEL_ROLE = Qt.ItemDataRole.UserRole + 1
 HINT_ROLE = Qt.ItemDataRole.UserRole + 2
 BADGE_ROLE = Qt.ItemDataRole.UserRole + 3
 SECTION_ROLE = Qt.ItemDataRole.UserRole + 4
+ID_ROLE = Qt.ItemDataRole.UserRole + 5
 
-# Menu actions that are not commands worth searching.
+# Menu commands (by id, see app/shortcuts.py) that are not worth searching.
 EXCLUDED = {
-    "Cut",
-    "Copy",
-    "Paste",
-    "Select All",
-    "Quit Tekstitys",
-    "Close Window",
-    "Minimize",
-    "Zoom",
-    "Command Palette…",
+    "cut",
+    "copy",
+    "paste",
+    "select_all",
+    "quit",
+    "close_window",
+    "minimize",
+    "zoom_window",
+    "command_palette",
 }
-# Sketch order first; any other menu action follows in menu order.
+# Sketch order first; any other menu command follows in menu order.
 PRIORITY = [
-    "Transcribe",
-    "Render Video…",
-    "Add Caption",
-    "Auto Dodge",
-    "Fit Timeline",
-    "Save Project",
-    "Fix Orphans",
+    "transcribe",
+    "render_video",
+    "add_caption",
+    "auto_dodge",
+    "fit_timeline",
+    "save_project",
+    "fix_orphans",
 ]
 
 
@@ -75,24 +76,26 @@ class Row:
     label: str
     hint: str  # timestamp for a cue, shortcut for an action
     run: Callable[[], None]
+    id: str = ""  # the menu command's id; empty for a cue
 
 
 def action_rows(actions) -> list[Row]:
-    """Menu QActions as rows, sketch order first. Duplicate names count once."""
+    """Menu QActions as rows, sketch order first. Duplicate ids count once."""
     seen: dict[str, object] = {}
     for action in actions:
-        text = action.text().replace("&", "")
-        if text and text not in EXCLUDED and text not in seen:
-            seen[text] = action
-    names = [n for n in PRIORITY if n in seen] + [n for n in seen if n not in PRIORITY]
+        command_id = action.objectName()
+        if command_id and command_id not in EXCLUDED and command_id not in seen:
+            seen[command_id] = action
+    ids = [i for i in PRIORITY if i in seen] + [i for i in seen if i not in PRIORITY]
     return [
         Row(
             "actions",
-            name,
-            seen[name].shortcut().toString(QKeySequence.SequenceFormat.NativeText),
-            lambda a=seen[name]: a.trigger(),
+            seen[i].text().replace("&", ""),
+            seen[i].shortcut().toString(QKeySequence.SequenceFormat.NativeText),
+            lambda a=seen[i]: a.trigger(),
+            i,
         )
-        for name in names
+        for i in ids
     ]
 
 
@@ -351,6 +354,7 @@ class CommandPalette(QDialog):
             item.setData(LABEL_ROLE, row.label)
             item.setData(HINT_ROLE, row.hint)
             item.setData(BADGE_ROLE, self._badge(i))
+            item.setData(ID_ROLE, row.id)
             item.setSizeHint(QSize(0, ROW_HEIGHT))
             self.list.addItem(item)
             height += ROW_HEIGHT

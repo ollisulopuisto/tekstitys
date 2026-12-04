@@ -6,21 +6,21 @@ from PySide6.QtWidgets import QApplication, QMessageBox
 from app.views.main_window import MainWindow
 
 
-def _find(window, text):
+def _find(window, command_id):
     for menu_action in window.menuBar().actions():
         menu = menu_action.menu()
         if menu is None:
             continue
         for action in menu.actions():
-            if action.text() == text:
+            if action.objectName() == command_id:
                 return action
-    raise AssertionError(f"menu item {text!r} not found")
+    raise AssertionError(f"menu command {command_id!r} not found")
 
 
 def test_about_is_in_the_menus_with_the_about_role(qtbot):
     window = MainWindow()
     qtbot.addWidget(window)
-    action = _find(window, "About Tekstitys")
+    action = _find(window, "about")
     # AboutRole is what moves it to the app menu on macOS.
     assert action.menuRole() == QAction.MenuRole.AboutRole
 
@@ -34,7 +34,7 @@ def test_about_dialog_names_the_app_and_version(qtbot, monkeypatch):
     )
     window = MainWindow()
     qtbot.addWidget(window)
-    _find(window, "About Tekstitys").trigger()
+    _find(window, "about").trigger()
     assert len(shown) == 1
     title, text = shown[0]
     assert title == "About Tekstitys"
@@ -82,7 +82,7 @@ def test_about_prefers_the_packaged_version_over_the_changelog(
     # Patch after window creation so nothing else in startup sees the fake path.
     monkeypatch.setattr(QApplication, "applicationDirPath", staticmethod(lambda: macos))
     changelog_version = window._whats_new_entries()[0][0]
-    _find(window, "About Tekstitys").trigger()
+    _find(window, "about").trigger()
     assert len(shown) == 1
     text = shown[0][1]
     assert "v26.11.20.1" in text

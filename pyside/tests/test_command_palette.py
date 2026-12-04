@@ -1,7 +1,7 @@
 """Cmd/Ctrl+K palette: row order, search, Enter, Option+2..9, cue jump."""
 
 from PySide6.QtCore import QEvent, Qt
-from PySide6.QtGui import QKeyEvent
+from PySide6.QtGui import QAction, QKeyEvent
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
@@ -32,25 +32,27 @@ def _window(qtbot):
     return window
 
 
-def test_palette_is_in_the_view_menu_with_ctrl_k(qtbot):
+def test_palette_is_a_menu_command_that_opens_it(qtbot):
     window = _window(qtbot)
-    found = [a for a in window._menu_actions if a.text() == "Command Palette…"]
-    assert found and found[0].shortcut().toString() == "Ctrl+K"
+    action = window.findChild(QAction, "command_palette")
+    assert action is not None
+    action.trigger()
+    assert window._palette.isVisible()
 
 
 def test_idle_rows_follow_the_sketch_order(qtbot):
     window = _window(qtbot)
     window.show_command_palette()
-    labels = [r.label for r in window._palette.rows]
-    assert labels[:2] == ["Hello world", "Second line"]
-    assert labels[2:7] == [
-        "Transcribe",
-        "Render Video…",
-        "Add Caption",
-        "Auto Dodge",
-        "Fit Timeline",
+    rows = window._palette.rows
+    assert [r.label for r in rows[:2]] == ["Hello world", "Second line"]
+    assert [r.id for r in rows[2:7]] == [
+        "transcribe",
+        "render_video",
+        "add_caption",
+        "auto_dodge",
+        "fit_timeline",
     ]
-    assert len(labels) >= 9
+    assert len(rows) >= 9
 
 
 def test_search_matches_cue_text_and_timestamp():
@@ -76,9 +78,9 @@ def test_alt_digit_runs_the_matching_action(qtbot, monkeypatch):
     window = _window(qtbot)
     window.show_command_palette()
     ran = []
-    for action in window._menu_actions:
-        if action.text() == "Fit Timeline":
-            action.triggered.connect(lambda *_: ran.append("fit"))
+    window.findChild(QAction, "fit_timeline").triggered.connect(
+        lambda *_: ran.append("fit")
+    )
     # idle rows: 2 cues, then Transcribe(3) Render(4) Add Caption(5)
     # Auto Dodge(6) Fit Timeline(7)
     QTest.keyClick(window._palette, Qt.Key.Key_7, Qt.KeyboardModifier.AltModifier)
@@ -129,9 +131,9 @@ def test_option_chord_is_consumed_before_the_search_field(qtbot, monkeypatch):
 def test_alt_digit_in_the_search_field_runs_the_action(qtbot, monkeypatch):
     window, palette, _jumped = _fresh_palette(qtbot, monkeypatch)
     ran = []
-    for action in window._menu_actions:
-        if action.text() == "Fit Timeline":
-            action.triggered.connect(lambda *_: ran.append("fit"))
+    window.findChild(QAction, "fit_timeline").triggered.connect(
+        lambda *_: ran.append("fit")
+    )
     QTest.keyClick(palette.input, Qt.Key.Key_7, Qt.KeyboardModifier.AltModifier)
     assert ran == ["fit"]
     assert palette.input.text() == ""
