@@ -65,19 +65,19 @@ def test_edit_menu_cut_copy_paste_select_all_on_the_focused_widget(qtbot):
     edit.setFocus()
     qtbot.waitUntil(lambda: QApplication.focusWidget() is edit)
 
-    _find(window, "Select All").trigger()
+    _find(window, "select_all").trigger()
     assert edit.selectedText() == "hello"
-    _find(window, "Copy").trigger()
+    _find(window, "copy").trigger()
     assert QGuiApplication.clipboard().text() == "hello"
-    _find(window, "Cut").trigger()
+    _find(window, "cut").trigger()
     assert edit.text() == ""
-    _find(window, "Paste").trigger()
+    _find(window, "paste").trigger()
     assert edit.text() == "hello"
 
     edit.clearFocus()
     # Focus may fall back to another widget instead of None; either way the
     # line edit must not change and nothing may crash.
-    _find(window, "Paste").trigger()
+    _find(window, "paste").trigger()
     assert edit.text() == "hello"
 
 
@@ -119,11 +119,11 @@ def test_edit_menu_verbs_reach_the_caption_cell_editor(qtbot):
     qtbot.waitUntil(lambda: isinstance(QApplication.focusWidget(), QLineEdit))
     editor = QApplication.focusWidget()
 
-    _find(window, "Select All").trigger()
+    _find(window, "select_all").trigger()
     assert editor.selectedText() == "hello world"
-    _find(window, "Copy").trigger()
+    _find(window, "copy").trigger()
     assert QGuiApplication.clipboard().text() == "hello world"
-    _find(window, "Cut").trigger()
+    _find(window, "cut").trigger()
     assert editor.text() == ""
-    _find(window, "Paste").trigger()
+    _find(window, "paste").trigger()
     assert editor.text() == "hello world"

@@ -78,6 +78,7 @@ from app.models.review import (
     unlock_file,
 )
 from app.views.caption_panel import CaptionPanelWidget, format_timestamp
+from app.shortcuts import COMMANDS, shortcut_label
 from app.views.command_palette import CommandPalette, action_rows
 from app.views.settings_dialog import OrukeetSettingsDialog
 from app.services import vision_frames
@@ -390,7 +391,7 @@ class MainWindow(QMainWindow):
         self.save_btn = dense_tile(
             "Save",
             "save",
-            "Save captions to sidecar file (.capslap.json) [Cmd+S / Ctrl+S]",
+            f"Save captions to sidecar file (.capslap.json) [{shortcut_label('save_project')}]",
         )
         self.save_btn.clicked.connect(self._on_save_requested)
         self.save_btn.setEnabled(False)
@@ -1923,10 +1924,12 @@ class MainWindow(QMainWindow):
 
             return run
 
-        def add(menu: QMenu, text: str, key, action, role=None) -> None:
-            item = QAction(text, self)
-            if key is not None:
-                item.setShortcut(QKeySequence(key))
+        def add(menu: QMenu, command_id: str, action, role=None) -> None:
+            command = COMMANDS[command_id]
+            item = QAction(command.text, self)
+            item.setObjectName(command.id)
+            if command.key is not None:
+                item.setShortcut(QKeySequence(command.key))
             if role is not None:
                 item.setMenuRole(role)
             item.triggered.connect(lambda _checked=False: action())
@@ -1936,103 +1939,89 @@ class MainWindow(QMainWindow):
         file_menu = bar.addMenu("File")
         add(
             file_menu,
-            "Open Video…",
-            QKeySequence.StandardKey.Open,
+            "open_video",
             press(self.open_btn),
         )
         add(
             file_menu,
-            "Save Project",
-            QKeySequence.StandardKey.Save,
+            "save_project",
             press(self.save_btn),
         )
         file_menu.addSeparator()
         add(
             file_menu,
-            "Quit Tekstitys",
-            QKeySequence.StandardKey.Quit,
+            "quit",
             self.close,
             QAction.MenuRole.QuitRole,
         )
 
         edit_menu = bar.addMenu("Edit")
-        for verb, key in (
-            ("Cut", QKeySequence.StandardKey.Cut),
-            ("Copy", QKeySequence.StandardKey.Copy),
-            ("Paste", QKeySequence.StandardKey.Paste),
-            ("Select All", QKeySequence.StandardKey.SelectAll),
-        ):
-            add(edit_menu, verb, key, self._focused_edit(verb))
+        for command_id in ("cut", "copy", "paste", "select_all"):
+            add(edit_menu, command_id, self._focused_edit(COMMANDS[command_id].text))
         edit_menu.addSeparator()
         add(
             edit_menu,
-            "Undo Project Edit",
-            QKeySequence.StandardKey.Undo,
+            "undo_project",
             self._undo_project,
         )
         add(
             edit_menu,
-            "Redo Project Edit",
-            QKeySequence.StandardKey.Redo,
+            "redo_project",
             self._redo_project,
         )
-        add(edit_menu, "Session Branches…", None, self._show_history_branches)
-        add(edit_menu, "Add Caption", "Ctrl+Shift+N", press(panel.btn_add_cue))
+        add(edit_menu, "session_branches", self._show_history_branches)
+        add(edit_menu, "add_caption", press(panel.btn_add_cue))
 
         video_menu = bar.addMenu("Video")
-        add(video_menu, "Output Settings…", None, self._show_output_panel)
-        add(video_menu, "Render Video…", "Ctrl+R", press(self.render_btn))
-        add(video_menu, "Extract Thumbnail", "Ctrl+Shift+T", press(self.thumb_btn))
-        add(video_menu, "B-roll Reel…", "Ctrl+Shift+B", press(self.broll_btn))
+        add(video_menu, "output_settings", self._show_output_panel)
+        add(video_menu, "render_video", press(self.render_btn))
+        add(video_menu, "extract_thumbnail", press(self.thumb_btn))
+        add(video_menu, "broll_reel", press(self.broll_btn))
 
         view_menu = bar.addMenu("View")
         add(
             view_menu,
-            "Zoom In",
-            QKeySequence.StandardKey.ZoomIn,
+            "zoom_in",
             lambda: self.timeline_scroll.zoom_by(1.25),
         )
         add(
             view_menu,
-            "Zoom Out",
-            QKeySequence.StandardKey.ZoomOut,
+            "zoom_out",
             lambda: self.timeline_scroll.zoom_by(0.8),
         )
-        add(view_menu, "Fit Timeline", "Ctrl+0", self.timeline_scroll.fit)
+        add(view_menu, "fit_timeline", self.timeline_scroll.fit)
         view_menu.addSeparator()
-        add(view_menu, "Command Palette…", "Ctrl+K", self.show_command_palette)
+        add(view_menu, "command_palette", self.show_command_palette)
 
         caption_menu = bar.addMenu("Captions")
-        add(caption_menu, "Transcribe", "Ctrl+T", press(panel.btn_transcribe))
-        add(caption_menu, "Auto Dodge", "Ctrl+Shift+D", press(panel.btn_autoplace))
-        add(caption_menu, "Fix Syllables", None, press(panel.btn_combine_syllables))
-        add(caption_menu, "Group Words", None, press(panel.btn_group_words))
-        add(caption_menu, "Fix Orphans", None, press(panel.btn_fix_orphans))
+        add(caption_menu, "transcribe", press(panel.btn_transcribe))
+        add(caption_menu, "auto_dodge", press(panel.btn_autoplace))
+        add(caption_menu, "fix_syllables", press(panel.btn_combine_syllables))
+        add(caption_menu, "group_words", press(panel.btn_group_words))
+        add(caption_menu, "fix_orphans", press(panel.btn_fix_orphans))
         caption_menu.addSeparator()
         add(
             caption_menu,
-            "Transcription Settings…",
-            QKeySequence.StandardKey.Preferences,
+            "transcription_settings",
             press(panel.btn_orukeet_settings),
             QAction.MenuRole.PreferencesRole,
         )
 
         window_menu = bar.addMenu("Window")
-        add(window_menu, "Minimize", "Ctrl+M", self.showMinimized)
-        add(window_menu, "Zoom", None, self._toggle_zoom)
-        add(window_menu, "Close Window", QKeySequence.StandardKey.Close, self.close)
+        add(window_menu, "minimize", self.showMinimized)
+        add(window_menu, "zoom_window", self._toggle_zoom)
+        add(window_menu, "close_window", self.close)
 
         help_menu = bar.addMenu("Help")
         # AboutRole moves this to the app menu (Tekstitys) on macOS, the
         # standard place for About; elsewhere it stays here under Help.
         add(
             help_menu,
-            "About Tekstitys",
-            None,
+            "about",
             self._show_about,
             QAction.MenuRole.AboutRole,
         )
-        add(help_menu, "What's New…", None, self.show_whats_new)
+        add(help_menu, "whats_new", self.show_whats_new)
 
     def show_command_palette(self) -> None:
         """Cmd/Ctrl+K: jump to a caption or run a menu action."""
