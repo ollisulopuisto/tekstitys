@@ -23,8 +23,6 @@ jobs:
       pull-requests: read
     outputs:
       dmg: ${{ steps.filter.outputs.dmg }}
-      rust: ${{ steps.filter.outputs.rust }}
-      pyside: ${{ steps.filter.outputs.pyside }}
       review: ${{ steps.filter.outputs.review }}
       portal: ${{ steps.filter.outputs.portal }}
       python_lint: ${{ steps.filter.outputs.python_lint }}
@@ -43,24 +41,6 @@ jobs:
           # branch. Pull requests are compared with their base by the action.
           base: ${{ github.ref_name }}
           filters: |
-            rust:
-              - 'rust/**'
-              - 'scripts/download-binaries.sh'
-              - '.github/workflows/**'
-            pyside:
-              - 'pyside/app/**'
-              - 'pyside/src/**'
-              - 'pyside/tests/**'
-              - 'pyside/tekstitys.spec'
-              - 'pyside/pyproject.toml'
-              - 'pyside/uv.lock'
-              - 'rust/**'
-              - 'review/testdata/**'
-              - 'scripts/download-binaries.sh'
-              - 'scripts/bundle_version.py'
-              - 'pyproject.toml'
-              - 'uv.lock'
-              - '.github/workflows/**'
             review:
               - 'review/**'
               - 'portal/capslap_portal/static/*.js'
@@ -93,91 +73,6 @@ jobs:
       - uses: actions/checkout@v4
       - name: DMG window contract tests
         run: python3 packaging/dmg/test_layout.py
-
-  rust:
-    needs: changes
-    if: needs.changes.outputs.rust == 'true'
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Setup Rust
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          components: clippy
-
-      - name: Cache cargo
-        uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: rust
-
-      - name: Rust lint
-        working-directory: rust
-        run: cargo clippy --all-targets -- -D warnings
-
-      - name: Download bundled ffmpeg/ffprobe
-        run: bash scripts/download-binaries.sh
-        env:
-          TARGET_OS: macOS
-
-      - name: Rust test
-        working-directory: rust
-        run: cargo test --release
-
-  pyside:
-    needs: changes
-    if: needs.changes.outputs.pyside == 'true'
-    runs-on: macos-latest
-    # Backstop for the pytest step. The old hangs were modal message boxes
-    # (see CONTRIBUTING.md), now stubbed in tests/conftest.py; a blocked Qt
-    # event loop is something the per-test pytest-timeout (pyproject.toml)
-    # can't interrupt, so this stays as the guaranteed cut-off.
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Setup Rust
-        uses: dtolnay/rust-toolchain@stable
-
-      - name: Cache cargo
-        uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: rust
-
-      - name: Build Rust core (needed by pyside tests that spawn it)
-        working-directory: rust
-        run: cargo build --release
-
-      - name: Download bundled ffmpeg/ffprobe
-        run: bash scripts/download-binaries.sh
-        env:
-          TARGET_OS: macOS
-
-      - name: Setup uv
-        uses: astral-sh/setup-uv@v5
-        with:
-          enable-cache: true
-
-      - name: Install Python dependencies
-        run: uv sync
-
-      - name: Bundle and smoke-test native Finnish proofreading
-        run: |
-          brew install libvoikko
-          uv run python scripts/voikko/ci_collect_macos.py
-          uv run --with pyinstaller pyinstaller --noconfirm --onedir \
-            --name proofreading-smoke --paths pyside \
-            --distpath /tmp/proofreading-dist --workpath /tmp/proofreading-build \
-            --specpath /tmp \
-            --add-binary "$PWD/scripts/voikko/bundle/native/macos/lib/*.dylib:voikko/lib" \
-            --add-data "$PWD/scripts/voikko/bundle/native/dict:voikko/voikko" \
-            scripts/proofreading_ci_smoke.py
-          /tmp/proofreading-dist/proofreading-smoke/proofreading-smoke
-
-      - name: pytest
-        run: uv run python -m pytest
-        env:
-          QT_QPA_PLATFORM: offscreen
 
   review:
     needs: changes

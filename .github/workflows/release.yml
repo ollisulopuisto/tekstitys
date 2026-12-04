@@ -15,6 +15,12 @@ permissions:
   contents: write
 
 jobs:
+  # Runs beside the build. The release job below needs both, so a tag whose
+  # commit fails these tests builds a DMG but publishes nothing; fix the
+  # failure, then move or recreate the tag.
+  tests:
+    uses: ./.github/workflows/macos-tests.yml
+
   build:
     runs-on: macos-15 # Apple Silicon runner; Whisper runtime targets macOS 15+
 
@@ -215,7 +221,7 @@ jobs:
           path: pyside/dist/Tekstitys-macos-arm64.dmg
 
   release:
-    needs: build
+    needs: [build, tests]
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     steps:
