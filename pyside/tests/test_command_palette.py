@@ -1,10 +1,20 @@
 """Cmd/Ctrl+K palette: row order, search, Enter, Option+2..9, cue jump."""
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QEvent, Qt
+from PySide6.QtGui import QKeyEvent
 from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QApplication
 
 from app.models.captions import CaptionSegment
-from app.views.command_palette import build_rows, option_digit
+from app.views.command_palette import (
+    BADGE_ROLE,
+    HINT_ROLE,
+    LABEL_ROLE,
+    ROW_ROLE,
+    SECTION_ROLE,
+    build_rows,
+    option_digit,
+)
 from app.views.main_window import MainWindow
 
 
@@ -40,7 +50,7 @@ def test_idle_rows_follow_the_sketch_order(qtbot):
         "Auto Dodge",
         "Fit Timeline",
     ]
-    assert len(labels) == 9
+    assert len(labels) >= 9
 
 
 def test_search_matches_cue_text_and_timestamp():
@@ -88,3 +98,140 @@ def test_option_digit_reads_mac_typed_characters():
     assert option_digit(0, "™") == 2
     assert option_digit(0, "ª") == 9
     assert option_digit(Qt.Key.Key_A, "a") is None
+
+
+def _row_items(palette):
+    items = [palette.list.item(i) for i in range(palette.list.count())]
+    return [it for it in items if it.data(ROW_ROLE) is not None]
+
+
+def _fresh_palette(qtbot, monkeypatch):
+    window = _window(qtbot)
+    jumped = []
+    monkeypatch.setattr(window, "_on_segment_selected", jumped.append)
+    window._palette = None
+    window.show_command_palette()
+    return window, window._palette, jumped
+
+
+def test_option_chord_is_consumed_before_the_search_field(qtbot, monkeypatch):
+    # macOS reports Option+2 as the typed character "tm" with the Alt modifier.
+    # The event goes to the focused search field first; it must not type it.
+    window, palette, jumped = _fresh_palette(qtbot, monkeypatch)
+    event = QKeyEvent(
+        QEvent.Type.KeyPress, Qt.Key.Key_2, Qt.KeyboardModifier.AltModifier, "\u2122"
+    )
+    QApplication.sendEvent(palette.input, event)
+    assert palette.input.text() == ""
+    assert jumped == [window.project.segments[1]]
+
+
+def test_alt_digit_in_the_search_field_runs_the_action(qtbot, monkeypatch):
+    window, palette, _jumped = _fresh_palette(qtbot, monkeypatch)
+    ran = []
+    for action in window._menu_actions:
+        if action.text() == "Fit Timeline":
+            action.triggered.connect(lambda *_: ran.append("fit"))
+    QTest.keyClick(palette.input, Qt.Key.Key_7, Qt.KeyboardModifier.AltModifier)
+    assert ran == ["fit"]
+    assert palette.input.text() == ""
+
+
+def test_row_one_shows_enter_until_the_selection_moves(qtbot, monkeypatch):
+    _window_, palette, _jumped = _fresh_palette(qtbot, monkeypatch)
+    assert palette.selected == 0
+    badges = [it.data(BADGE_ROLE) for it in _row_items(palette)]
+    assert badges[:3] == ["\u21b5", "\u23252", "\u23253"]
+    QTest.keyClick(palette.input, Qt.Key.Key_Down)
+    assert palette.selected == 1
+    badges = [it.data(BADGE_ROLE) for it in _row_items(palette)]
+    assert badges[:3] == ["", "\u21b5", "\u23253"]
+
+
+def test_enter_runs_the_selected_row(qtbot, monkeypatch):
+    window, palette, jumped = _fresh_palette(qtbot, monkeypatch)
+    QTest.keyClick(palette.input, Qt.Key.Key_Down)
+    QTest.keyClick(palette.input, Qt.Key.Key_Return)
+    assert jumped == [window.project.segments[1]]
+    QTest.keyClick(palette.input, Qt.Key.Key_Up)  # closed; must not raise
+
+
+def test_selection_stays_inside_the_rows(qtbot, monkeypatch):
+    _window_, palette, _jumped = _fresh_palette(qtbot, monkeypatch)
+    QTest.keyClick(palette.input, Qt.Key.Key_Up)
+    assert palette.selected == 0
+    for _ in range(len(palette.rows) + 5):
+        QTest.keyClick(palette.input, Qt.Key.Key_Down)
+    assert palette.selected == len(palette.rows) - 1
+
+
+def test_more_than_nine_matches_are_all_reachable():
+    segs = [
+        CaptionSegment(start_ms=i * 1000, end_ms=i * 1000 + 500, text=f"line {i}")
+        for i in range(15)
+    ]
+    rows = build_rows("line", segs, [], lambda s: None)
+    assert len(rows) == 15
+
+
+def test_only_the_first_nine_rows_have_option_badges(qtbot, monkeypatch):
+    window, palette, _jumped = _fresh_palette(qtbot, monkeypatch)
+    window.project.segments = [
+        CaptionSegment(start_ms=i * 1000, end_ms=i * 1000 + 500, text=f"zzq {i}")
+        for i in range(15)
+    ]
+    palette.input.setText("zzq")
+    assert len(palette.rows) == 15
+    badges = [it.data(BADGE_ROLE) for it in _row_items(palette)]
+    assert badges[8] == "\u23259"
+    assert badges[9] == ""
+    assert badges[14] == ""
+
+
+def test_rows_carry_label_hint_and_badge_as_separate_fields(qtbot, monkeypatch):
+    _window_, palette, _jumped = _fresh_palette(qtbot, monkeypatch)
+    first = _row_items(palette)[0]
+    assert first.data(LABEL_ROLE) == "Hello world"
+    assert first.data(HINT_ROLE) == "00:01.000"
+    assert first.data(BADGE_ROLE) == "\u21b5"
+    transcribe = [
+        it for it in _row_items(palette) if it.data(LABEL_ROLE) == "Transcribe"
+    ]
+    assert transcribe[0].data(HINT_ROLE)  # its shortcut, not folded into a string
+
+
+def test_section_headings_are_not_selectable(qtbot, monkeypatch):
+    _window_, palette, _jumped = _fresh_palette(qtbot, monkeypatch)
+    heads = [
+        palette.list.item(i)
+        for i in range(palette.list.count())
+        if palette.list.item(i).data(SECTION_ROLE)
+    ]
+    assert [h.data(SECTION_ROLE) for h in heads] == ["Cues", "Actions"]
+    assert all(not (h.flags() & Qt.ItemFlag.ItemIsSelectable) for h in heads)
+
+
+def test_palette_is_a_frameless_floating_panel(qtbot, monkeypatch):
+    _window_, palette, _jumped = _fresh_palette(qtbot, monkeypatch)
+    assert palette.windowFlags() & Qt.WindowType.Popup
+    assert palette.testAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+
+
+def test_palette_opens_centered_near_the_top_of_the_window(qtbot, monkeypatch):
+    window = _window(qtbot)
+    window.resize(1000, 700)
+    window.show()
+    window._palette = None
+    window.show_command_palette()
+    palette = window._palette
+    win_center = window.mapToGlobal(window.rect().center()).x()
+    assert abs(palette.geometry().center().x() - win_center) <= 2
+    top = window.mapToGlobal(window.rect().topLeft()).y()
+    assert top < palette.geometry().top() < top + 0.35 * window.height()
+
+
+def test_palette_height_follows_the_number_of_results(qtbot, monkeypatch):
+    _window_, palette, _jumped = _fresh_palette(qtbot, monkeypatch)
+    idle = palette.height()
+    palette.input.setText("second")
+    assert palette.height() < idle

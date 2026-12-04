@@ -1,6 +1,7 @@
 """Cmd/Ctrl+K command palette: jump to a caption or run a menu action.
 
-Enter runs row 1, Option/Alt+2..9 run rows 2..9. The rows are CUES (captions
+Enter runs the selected row (row 1 until Up/Down moves the selection),
+Option/Alt+2..9 run rows 2..9. The rows are CUES (captions
 matched by text or timestamp) then ACTIONS (the menu actions, with their
 shortcuts). The palette runs the menu's own QAction, so an action's enabled
 state and behavior stay the same as in the menu.
@@ -9,25 +10,40 @@ state and behavior stay the same as in the menu.
 from dataclasses import dataclass
 from typing import Callable
 
-from PySide6.QtCore import Qt
-from PySide6.QtGui import QKeySequence
+from PySide6.QtCore import QEvent, QPoint, QRectF, QSize, Qt
+from PySide6.QtGui import QColor, QFont, QKeySequence, QPainter
 from PySide6.QtWidgets import (
     QDialog,
+    QFrame,
+    QGraphicsDropShadowEffect,
+    QLabel,
     QLineEdit,
     QListWidget,
     QListWidgetItem,
+    QStyle,
+    QStyledItemDelegate,
     QVBoxLayout,
 )
 
 from app.models.captions import CaptionSegment
 from app.views.caption_panel import format_timestamp
 
+# Rows with an Option+N chord (Enter takes row 1 until the selection moves).
 MAX_ROWS = 9
+# Rows listed at all; the ones past MAX_ROWS are reached with Up/Down.
+MAX_RESULTS = 50
 # Cues shown before anything is typed, so the actions stay in view.
 IDLE_CUES = 3
 # US-layout characters macOS types for Option+2..9, in case Qt reports the
 # typed character rather than the key.
 _MAC_OPTION_CHARS = {"™": 2, "£": 3, "¢": 4, "∞": 5, "§": 6, "¶": 7, "•": 8, "ª": 9}
+
+# Item data: the row's index, then the parts the list paints separately.
+ROW_ROLE = Qt.ItemDataRole.UserRole
+LABEL_ROLE = Qt.ItemDataRole.UserRole + 1
+HINT_ROLE = Qt.ItemDataRole.UserRole + 2
+BADGE_ROLE = Qt.ItemDataRole.UserRole + 3
+SECTION_ROLE = Qt.ItemDataRole.UserRole + 4
 
 # Menu actions that are not commands worth searching.
 EXCLUDED = {
@@ -100,9 +116,9 @@ def build_rows(
             cues.append(
                 Row("cues", seg.text.strip() or "(empty)", stamp, lambda s=seg: jump(s))
             )
-    cues = cues[: IDLE_CUES if not query else MAX_ROWS]
+    cues = cues[: IDLE_CUES if not query else MAX_RESULTS]
     acts = [r for r in actions if not query or matches(query, r.label)]
-    return (cues + acts)[:MAX_ROWS]
+    return (cues + acts)[:MAX_RESULTS]
 
 
 def option_digit(key: int, text: str) -> int | None:
@@ -112,30 +128,199 @@ def option_digit(key: int, text: str) -> int | None:
     return _MAC_OPTION_CHARS.get(text)
 
 
+ROW_HEIGHT = 34
+HEADING_HEIGHT = 30
+LIST_PADDING = 8
+# Tall enough for nine rows and two headings; more results scroll.
+MAX_LIST_HEIGHT = 9 * ROW_HEIGHT + 2 * HEADING_HEIGHT + 2 * LIST_PADDING
+PANEL_WIDTH = 580
+SHADOW_MARGIN = 28
+BADGE_WIDTH = 34  # fixed, so every row's shortcut hint lines up
+
+_TEXT = QColor("#f4f4f5")
+_SECONDARY = QColor("#a1a1aa")
+_ON_ACCENT = QColor("#ffffff")
+
+
+class _RowDelegate(QStyledItemDelegate):
+    """Paints a row like a macOS menu or Spotlight result: a rounded accent
+    highlight, the label left, the shortcut hint in a quieter colour, and the
+    chord in a small outlined keycap at the right."""
+
+    def sizeHint(self, option, index) -> QSize:
+        height = HEADING_HEIGHT if index.data(SECTION_ROLE) else ROW_HEIGHT
+        return QSize(option.rect.width(), height)
+
+    def paint(self, painter, option, index) -> None:
+        painter.save()
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        rect = option.rect
+        section = index.data(SECTION_ROLE)
+        if section:
+            font = QFont(option.font)
+            font.setBold(True)
+            font.setPointSizeF(font.pointSizeF() * 0.85)
+            painter.setFont(font)
+            painter.setPen(_SECONDARY)
+            painter.drawText(
+                rect.adjusted(18, 8, -18, 0),
+                int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter),
+                section,
+            )
+            painter.restore()
+            return
+
+        selected = bool(option.state & QStyle.StateFlag.State_Selected)
+        inner = rect.adjusted(8, 1, -8, -1)
+        if selected:
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(option.palette.highlight())
+            painter.drawRoundedRect(QRectF(inner), 8, 8)
+        quiet = QColor(_ON_ACCENT) if selected else QColor(_SECONDARY)
+        if selected:
+            quiet.setAlphaF(0.75)
+
+        right = inner.right() - 10
+        cap = QRectF(right - BADGE_WIDTH + 1, 0, BADGE_WIDTH, 19)
+        cap.moveCenter(QRectF(inner).center())
+        cap.moveRight(right)
+        badge = index.data(BADGE_ROLE)
+        if badge:
+            outline = QColor(quiet)
+            outline.setAlphaF(0.6)
+            painter.setPen(outline)
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.drawRoundedRect(cap.adjusted(0.5, 0.5, -0.5, -0.5), 5, 5)
+            font = QFont(option.font)
+            font.setPointSizeF(font.pointSizeF() * 0.85)
+            painter.setFont(font)
+            painter.setPen(quiet)
+            painter.drawText(cap, int(Qt.AlignmentFlag.AlignCenter), badge)
+        right = int(cap.left()) - 12
+
+        painter.setFont(option.font)
+        hint = index.data(HINT_ROLE) or ""
+        if hint:
+            hint_width = painter.fontMetrics().horizontalAdvance(hint)
+            hint_rect = inner.adjusted(0, 0, 0, 0)
+            hint_rect.setRight(right)
+            hint_rect.setLeft(right - hint_width)
+            painter.setPen(quiet)
+            painter.drawText(
+                hint_rect,
+                int(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter),
+                hint,
+            )
+            right -= hint_width + 14
+        label_rect = inner.adjusted(12, 0, 0, 0)
+        label_rect.setRight(right)
+        label = painter.fontMetrics().elidedText(
+            index.data(LABEL_ROLE) or "",
+            Qt.TextElideMode.ElideRight,
+            label_rect.width(),
+        )
+        painter.setPen(_ON_ACCENT if selected else _TEXT)
+        painter.drawText(
+            label_rect,
+            int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter),
+            label,
+        )
+        painter.restore()
+
+
+_STYLE = """
+QFrame#panel {
+    background-color: #1f1f23;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 14px;
+}
+QLineEdit {
+    background: transparent;
+    border: none;
+    color: #f4f4f5;
+    font-size: 18px;
+    padding: 16px 18px;
+    selection-background-color: palette(highlight);
+}
+QFrame#rule { background-color: rgba(255, 255, 255, 0.08); border: none; }
+QListWidget { background: transparent; border: none; outline: 0; }
+QListWidget::item { border: none; }
+QLabel#empty { color: #a1a1aa; padding: 22px 18px; font-size: 14px; }
+QScrollBar:vertical { background: transparent; width: 10px; margin: 6px 2px; }
+QScrollBar::handle:vertical {
+    background: rgba(255, 255, 255, 0.22); border-radius: 3px; min-height: 28px;
+}
+QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }
+QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: none; }
+"""
+
+
 class CommandPalette(QDialog):
+    """A floating panel near the top of the window, closed by Esc or a click
+    outside it (Qt's popup behaviour)."""
+
     def __init__(self, parent, get_segments, get_actions, jump) -> None:
-        super().__init__(parent)
+        super().__init__(parent, Qt.WindowType.Popup)
         self.setWindowTitle("Command Palette")
-        self.setModal(True)
-        self.resize(520, 360)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self._get_segments = get_segments
         self._get_actions = get_actions
         self._jump = jump
         self.rows: list[Row] = []
-        self.input = QLineEdit(self)
+        self.selected = 0  # 0-based row that Enter runs
+        self._item_of_row: list[int] = []  # list index of each row's item
+
+        self.panel = QFrame(self)
+        self.panel.setObjectName("panel")
+        self.panel.setFixedWidth(PANEL_WIDTH)
+        shadow = QGraphicsDropShadowEffect(self.panel)
+        shadow.setBlurRadius(40)
+        shadow.setOffset(0, 12)
+        shadow.setColor(QColor(0, 0, 0, 150))
+        self.panel.setGraphicsEffect(shadow)
+
+        self.input = QLineEdit(self.panel)
         self.input.setPlaceholderText("Jump to a caption or run an action")
-        self.list = QListWidget(self)
+        self.input.setAccessibleName("Search captions and actions")
+        self.rule = QFrame(self.panel)
+        self.rule.setObjectName("rule")
+        self.rule.setFixedHeight(1)
+        self.list = QListWidget(self.panel)
         self.list.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        layout = QVBoxLayout(self)
-        layout.addWidget(self.input)
-        layout.addWidget(self.list)
+        self.list.setItemDelegate(_RowDelegate(self.list))
+        self.list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.list.setVerticalScrollMode(QListWidget.ScrollMode.ScrollPerPixel)
+        self.list.setAccessibleName("Results")
+        self.empty = QLabel("No results", self.panel)
+        self.empty.setObjectName("empty")
+
+        inner = QVBoxLayout(self.panel)
+        inner.setContentsMargins(0, 0, 0, 0)
+        inner.setSpacing(0)
+        for widget in (self.input, self.rule, self.list, self.empty):
+            inner.addWidget(widget)
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(*(SHADOW_MARGIN,) * 4)
+        outer.addWidget(self.panel)
+        self.setStyleSheet(_STYLE)
+
         self.input.textChanged.connect(self.refresh)
-        self.list.itemClicked.connect(lambda item: self.activate(self.list.row(item)))
+        # The focused search field sees every key first and would type the
+        # character an Option chord produces; take the chords before it.
+        self.input.installEventFilter(self)
+        self.list.itemClicked.connect(self._clicked)
         self.refresh()
 
     def open_palette(self) -> None:
         self.input.clear()
         self.refresh()
+        parent = self.parentWidget()
+        if parent is not None:
+            origin = parent.mapToGlobal(QPoint(0, 0))
+            self.move(
+                origin.x() + (parent.width() - self.width()) // 2,
+                origin.y() + int(parent.height() * 0.12) - SHADOW_MARGIN,
+            )
         self.show()
         self.input.setFocus()
 
@@ -143,18 +328,62 @@ class CommandPalette(QDialog):
         self.rows = build_rows(
             self.input.text(), self._get_segments(), self._get_actions(), self._jump
         )
+        self.selected = 0
+        self._render()
+
+    def _render(self) -> None:
         self.list.clear()
+        self._item_of_row = []
         last = None
+        height = 2 * LIST_PADDING
         for i, row in enumerate(self.rows):
             if row.section != last:
-                head = QListWidgetItem("CUES" if row.section == "cues" else "ACTIONS")
-                head.setFlags(Qt.ItemFlag.NoItemFlags)
+                title = "Cues" if row.section == "cues" else "Actions"
+                head = QListWidgetItem(title)
+                head.setData(SECTION_ROLE, title)
+                head.setFlags(Qt.ItemFlag.ItemIsEnabled)
+                head.setSizeHint(QSize(0, HEADING_HEIGHT))
                 self.list.addItem(head)
+                height += HEADING_HEIGHT
                 last = row.section
-            badge = "↵" if i == 0 else (f"⌥{i + 1}" if i < MAX_ROWS else "")
-            item = QListWidgetItem(f"{badge:>3}  {row.label}    {row.hint}")
-            item.setData(Qt.ItemDataRole.UserRole, i)
+            item = QListWidgetItem(row.label)
+            item.setData(ROW_ROLE, i)
+            item.setData(LABEL_ROLE, row.label)
+            item.setData(HINT_ROLE, row.hint)
+            item.setData(BADGE_ROLE, self._badge(i))
+            item.setSizeHint(QSize(0, ROW_HEIGHT))
             self.list.addItem(item)
+            height += ROW_HEIGHT
+            self._item_of_row.append(self.list.count() - 1)
+        has_rows = bool(self.rows)
+        self.list.setVisible(has_rows)
+        self.rule.setVisible(has_rows or bool(self.input.text()))
+        self.empty.setVisible(not has_rows and bool(self.input.text()))
+        self.list.setFixedHeight(min(height, MAX_LIST_HEIGHT))
+        self.list.setViewportMargins(0, 0, 0, 0)
+        if has_rows:
+            self.list.setCurrentRow(self._item_of_row[self.selected])
+        self.adjustSize()
+
+    def _badge(self, i: int) -> str:
+        """Enter on the selected row; Option+N on rows 2 to 9; none past that."""
+        if i == self.selected:
+            return "\u21b5"
+        return f"\u2325{i + 1}" if 1 <= i < MAX_ROWS else ""
+
+    def _clicked(self, item) -> None:
+        index = item.data(ROW_ROLE)
+        if index is not None:
+            self.activate(index)
+
+    def _move_selection(self, step: int) -> None:
+        if not self.rows:
+            return
+        self.selected = max(0, min(len(self.rows) - 1, self.selected + step))
+        for i, index in enumerate(self._item_of_row):
+            self.list.item(index).setData(BADGE_ROLE, self._badge(i))
+        self.list.setCurrentRow(self._item_of_row[self.selected])
+        self.list.viewport().update()
 
     def activate(self, index: int) -> None:
         """Run row `index` (0-based) and close; out of range does nothing."""
@@ -164,13 +393,26 @@ class CommandPalette(QDialog):
         self.hide()
         run()
 
-    def keyPressEvent(self, event) -> None:
+    def _handle_key(self, event) -> bool:
+        """Palette keys; True when the key was taken."""
         if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
-            self.activate(0)
-            return
+            self.activate(self.selected)
+            return True
+        if event.key() in (Qt.Key.Key_Up, Qt.Key.Key_Down):
+            self._move_selection(-1 if event.key() == Qt.Key.Key_Up else 1)
+            return True
         if event.modifiers() & Qt.KeyboardModifier.AltModifier:
             digit = option_digit(event.key(), event.text())
             if digit is not None:
                 self.activate(digit - 1)
-                return
-        super().keyPressEvent(event)
+                return True
+        return False
+
+    def eventFilter(self, obj, event) -> bool:
+        if obj is self.input and event.type() == QEvent.Type.KeyPress:
+            return self._handle_key(event)
+        return super().eventFilter(obj, event)
+
+    def keyPressEvent(self, event) -> None:
+        if not self._handle_key(event):
+            super().keyPressEvent(event)
