@@ -1,6 +1,7 @@
 """Cmd/Ctrl+K command palette: jump to a caption or run a menu action.
 
-Enter runs row 1, Option/Alt+2..9 run rows 2..9. The rows are CUES (captions
+Enter runs the selected row (row 1 until Up/Down moves the selection),
+Option/Alt+2..9 run rows 2..9. The rows are CUES (captions
 matched by text or timestamp) then ACTIONS (the menu actions, with their
 shortcuts). The palette runs the menu's own QAction, so an action's enabled
 state and behavior stay the same as in the menu.
@@ -9,7 +10,7 @@ state and behavior stay the same as in the menu.
 from dataclasses import dataclass
 from typing import Callable
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QEvent, Qt
 from PySide6.QtGui import QKeySequence
 from PySide6.QtWidgets import (
     QDialog,
@@ -22,7 +23,10 @@ from PySide6.QtWidgets import (
 from app.models.captions import CaptionSegment
 from app.views.caption_panel import format_timestamp
 
+# Rows with an Option+N chord (Enter takes row 1 until the selection moves).
 MAX_ROWS = 9
+# Rows listed at all; the ones past MAX_ROWS are reached with Up/Down.
+MAX_RESULTS = 50
 # Cues shown before anything is typed, so the actions stay in view.
 IDLE_CUES = 3
 # US-layout characters macOS types for Option+2..9, in case Qt reports the
@@ -100,9 +104,9 @@ def build_rows(
             cues.append(
                 Row("cues", seg.text.strip() or "(empty)", stamp, lambda s=seg: jump(s))
             )
-    cues = cues[: IDLE_CUES if not query else MAX_ROWS]
+    cues = cues[: IDLE_CUES if not query else MAX_RESULTS]
     acts = [r for r in actions if not query or matches(query, r.label)]
-    return (cues + acts)[:MAX_ROWS]
+    return (cues + acts)[:MAX_RESULTS]
 
 
 def option_digit(key: int, text: str) -> int | None:
@@ -122,6 +126,8 @@ class CommandPalette(QDialog):
         self._get_actions = get_actions
         self._jump = jump
         self.rows: list[Row] = []
+        self.selected = 0  # 0-based row that Enter runs
+        self._item_of_row: list[int] = []  # list index of each row's item
         self.input = QLineEdit(self)
         self.input.setPlaceholderText("Jump to a caption or run an action")
         self.list = QListWidget(self)
@@ -130,6 +136,9 @@ class CommandPalette(QDialog):
         layout.addWidget(self.input)
         layout.addWidget(self.list)
         self.input.textChanged.connect(self.refresh)
+        # The focused search field sees every key first and would type the
+        # character an Option chord produces; take the chords before it.
+        self.input.installEventFilter(self)
         self.list.itemClicked.connect(lambda item: self.activate(self.list.row(item)))
         self.refresh()
 
@@ -143,7 +152,12 @@ class CommandPalette(QDialog):
         self.rows = build_rows(
             self.input.text(), self._get_segments(), self._get_actions(), self._jump
         )
+        self.selected = 0
+        self._render()
+
+    def _render(self) -> None:
         self.list.clear()
+        self._item_of_row = []
         last = None
         for i, row in enumerate(self.rows):
             if row.section != last:
@@ -151,10 +165,24 @@ class CommandPalette(QDialog):
                 head.setFlags(Qt.ItemFlag.NoItemFlags)
                 self.list.addItem(head)
                 last = row.section
-            badge = "↵" if i == 0 else (f"⌥{i + 1}" if i < MAX_ROWS else "")
+            if i == self.selected:
+                badge = "\u21b5"
+            elif 1 <= i < MAX_ROWS:
+                badge = f"\u2325{i + 1}"
+            else:
+                badge = ""
             item = QListWidgetItem(f"{badge:>3}  {row.label}    {row.hint}")
             item.setData(Qt.ItemDataRole.UserRole, i)
             self.list.addItem(item)
+            self._item_of_row.append(self.list.count() - 1)
+        if self._item_of_row:
+            self.list.setCurrentRow(self._item_of_row[self.selected])
+
+    def _move_selection(self, step: int) -> None:
+        if not self.rows:
+            return
+        self.selected = max(0, min(len(self.rows) - 1, self.selected + step))
+        self._render()
 
     def activate(self, index: int) -> None:
         """Run row `index` (0-based) and close; out of range does nothing."""
@@ -164,13 +192,26 @@ class CommandPalette(QDialog):
         self.hide()
         run()
 
-    def keyPressEvent(self, event) -> None:
+    def _handle_key(self, event) -> bool:
+        """Palette keys; True when the key was taken."""
         if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
-            self.activate(0)
-            return
+            self.activate(self.selected)
+            return True
+        if event.key() in (Qt.Key.Key_Up, Qt.Key.Key_Down):
+            self._move_selection(-1 if event.key() == Qt.Key.Key_Up else 1)
+            return True
         if event.modifiers() & Qt.KeyboardModifier.AltModifier:
             digit = option_digit(event.key(), event.text())
             if digit is not None:
                 self.activate(digit - 1)
-                return
-        super().keyPressEvent(event)
+                return True
+        return False
+
+    def eventFilter(self, obj, event) -> bool:
+        if obj is self.input and event.type() == QEvent.Type.KeyPress:
+            return self._handle_key(event)
+        return super().eventFilter(obj, event)
+
+    def keyPressEvent(self, event) -> None:
+        if not self._handle_key(event):
+            super().keyPressEvent(event)

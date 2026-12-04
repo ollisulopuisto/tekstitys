@@ -165,10 +165,10 @@ def test_more_than_nine_matches_are_all_reachable():
 def test_only_the_first_nine_rows_have_option_badges(qtbot, monkeypatch):
     window, palette, _jumped = _fresh_palette(qtbot, monkeypatch)
     window.project.segments = [
-        CaptionSegment(start_ms=i * 1000, end_ms=i * 1000 + 500, text=f"line {i}")
+        CaptionSegment(start_ms=i * 1000, end_ms=i * 1000 + 500, text=f"zzq {i}")
         for i in range(15)
     ]
-    palette.input.setText("line")
+    palette.input.setText("zzq")
     assert len(palette.rows) == 15
     texts = [
         palette.list.item(i).text()
