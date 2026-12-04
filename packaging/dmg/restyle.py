@@ -59,6 +59,42 @@ def run(*args: str) -> bytes:
     return subprocess.check_output(command, stderr=subprocess.STDOUT, timeout=600)  # noqa: S603
 
 
+def _is_mounted(mounted: Path) -> bool:
+    """Whether `hdiutil info` still lists a volume at this mount point.
+
+    If hdiutil cannot say, assume it is mounted so the caller keeps failing."""
+    try:
+        info = plistlib.loads(run("hdiutil", "info", "-plist"))
+    except (subprocess.CalledProcessError, plistlib.InvalidFileException, ValueError):
+        return True
+    return any(
+        entity.get("mount-point") == str(mounted)
+        for image in info.get("images", [])
+        for entity in image.get("system-entities", [])
+    )
+
+
+def detach(mounted: Path, attempts: int = 3, delay: float = 2.0) -> None:
+    """Detach the styling volume without forcing it.
+
+    A runner once failed with "detach failed - No such file or directory": the
+    mount was already gone, so there was nothing left to detach. That is not an
+    error. A volume that is still mounted is retried a few times (it can be
+    briefly busy after Finder), then the failure stands: a possibly busy disk is
+    never force-detached."""
+    for attempt in range(1, attempts + 1):
+        try:
+            run("hdiutil", "detach", str(mounted))
+            return
+        except subprocess.CalledProcessError:
+            if not _is_mounted(mounted):
+                print(f"{mounted} is already detached")
+                return
+            if attempt == attempts:
+                raise
+            time.sleep(delay)
+
+
 def restyle(
     image: Path,
     app_name: str,
@@ -169,7 +205,7 @@ def restyle(
             if not ds_store.is_file() or ds_store.stat().st_size == 0:
                 raise RuntimeError("Finder did not save the layout")
             run("sync")
-            run("hdiutil", "detach", str(mounted))
+            detach(mounted)
             attached = False
             final = work / "styled.dmg"
             print(
@@ -190,7 +226,7 @@ def restyle(
         finally:
             if attached:
                 # Do not force-detach a possibly busy disk. Failure is visible.
-                run("hdiutil", "detach", str(mounted))
+                detach(mounted, attempts=1)
     print(f"DMG welcome layout saved: {image.name}; sign/notarize only after this step")
     if (
         os.environ.get("DMG_WELCOME_CAPTURE_LOG") == "1"
