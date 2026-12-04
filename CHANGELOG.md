@@ -10,8 +10,13 @@ and this project adheres to [Calendar Versioning](https://calver.org/) (`vYY.MM.
 ### Added
 - **Command palette (Cmd/Ctrl+K, View menu).** Type to jump to a caption by
   its text or timestamp, or to run a menu action. Enter runs row 1,
-  Option/Alt+2 to 9 run rows 2 to 9. Actions show their shortcuts and run the
-  menu's own item, so disabled ones do nothing, as in the menu. (#91)
+  Option/Alt+2 to 9 run rows 2 to 9, even when the search field has focus
+  (on a Mac Option+2 no longer types a trade mark sign). Up and Down move the
+  selection, Enter runs the selected row, and results past nine scroll.
+  Actions show their shortcuts and run the menu's own item, so disabled ones do
+  nothing, as in the menu. It is a floating panel near the top of the window
+  with rounded highlight, aligned shortcut hints and outlined keycaps; Esc or a
+  click outside closes it. (#91)
 - Window menu gains the standard Mac Zoom item, toggling the window between
   maximized and its normal size next to Minimize and Close Window.
 - About Tekstitys: name, running version and what the app is for. Carries
