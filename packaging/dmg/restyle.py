@@ -95,6 +95,33 @@ def detach(mounted: Path, attempts: int = 3, delay: float = 2.0) -> None:
             time.sleep(delay)
 
 
+# What hdiutil prints when the image is still held a moment after a detach.
+_BUSY_MARKERS = (b"Resource temporarily unavailable", b"Resource busy")
+
+
+def convert_when_free(
+    *args: str, attempts: int = 5, delay: float = 3.0, partial: Path | None = None
+) -> bytes:
+    """Run an `hdiutil convert`, retrying while the image is still busy.
+
+    Right after `hdiutil detach` the writable image can be held for a moment
+    ("convert failed - Resource temporarily unavailable" on a runner). Only that
+    kind of failure is retried; any other error, or a busy image that stays busy,
+    fails as before. `partial` is a half-written output removed before a retry."""
+    for attempt in range(1, attempts + 1):
+        try:
+            return run(*args)
+        except subprocess.CalledProcessError as exc:
+            output = exc.output or b""
+            if attempt == attempts or not any(m in output for m in _BUSY_MARKERS):
+                raise
+            print(f"hdiutil convert busy (attempt {attempt}/{attempts}); retrying")
+            if partial is not None:
+                partial.unlink(missing_ok=True)
+            time.sleep(delay)
+    raise AssertionError("unreachable")
+
+
 def restyle(
     image: Path,
     app_name: str,
@@ -209,7 +236,7 @@ def restyle(
             attached = False
             final = work / "styled.dmg"
             print(
-                run(
+                convert_when_free(
                     "hdiutil",
                     "convert",
                     str(writable),
@@ -219,6 +246,7 @@ def restyle(
                     "zlib-level=9",
                     "-o",
                     str(final),
+                    partial=final,
                 ).decode()
             )
             print(run("hdiutil", "verify", str(final)).decode())
