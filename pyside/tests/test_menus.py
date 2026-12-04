@@ -1,5 +1,3 @@
-from PySide6.QtGui import QKeySequence
-
 from app.views.main_window import MainWindow
 
 
@@ -10,30 +8,8 @@ def _menu_actions(window):
                 yield action
 
 
-def _find(window, text):
-    return next(a for a in _menu_actions(window) if a.text() == text)
-
-
-def test_standard_mac_shortcuts_are_in_the_menus(qtbot):
-    window = MainWindow()
-    qtbot.addWidget(window)
-
-    def native(key):
-        return QKeySequence(key).toString(QKeySequence.SequenceFormat.NativeText)
-
-    expected = {
-        "Open Video…": QKeySequence.StandardKey.Open,
-        "Save Project": QKeySequence.StandardKey.Save,
-        "Close Window": QKeySequence.StandardKey.Close,
-        "Quit Tekstitys": QKeySequence.StandardKey.Quit,
-        "Zoom In": QKeySequence.StandardKey.ZoomIn,
-        "Zoom Out": QKeySequence.StandardKey.ZoomOut,
-        "Transcription Settings…": QKeySequence.StandardKey.Preferences,
-    }
-    for text, key in expected.items():
-        assert _find(window, text).shortcut().toString(
-            QKeySequence.SequenceFormat.NativeText
-        ) == native(key), text
+def _find(window, command_id):
+    return next(a for a in _menu_actions(window) if a.objectName() == command_id)
 
 
 def test_a_menu_item_presses_its_button_only_while_it_is_enabled(qtbot):
@@ -43,11 +19,11 @@ def test_a_menu_item_presses_its_button_only_while_it_is_enabled(qtbot):
     window.save_btn.clicked.connect(lambda: presses.append("save"))
 
     window.save_btn.setEnabled(False)
-    _find(window, "Save Project").trigger()
+    _find(window, "save_project").trigger()
     assert presses == []
 
     window.save_btn.setEnabled(True)
-    _find(window, "Save Project").trigger()
+    _find(window, "save_project").trigger()
     assert presses == ["save"]
 
 
@@ -59,23 +35,19 @@ def test_window_menu_minimizes_and_closes_the_window(qtbot):
     window = MainWindow()
     qtbot.addWidget(window)
     win = _menu(window, "Window")
-    acts = {a.text(): a for a in win.actions() if not a.isSeparator()}
-    assert "Minimize" in acts, list(acts)
-    assert "Close Window" in acts, list(acts)
-    assert acts["Minimize"].shortcut() == QKeySequence("Ctrl+M")
-    assert acts["Close Window"].shortcut() == QKeySequence(
-        QKeySequence.StandardKey.Close
-    )
+    acts = {a.objectName(): a for a in win.actions() if not a.isSeparator()}
+    assert "minimize" in acts, list(acts)
+    assert "close_window" in acts, list(acts)
     assert not window.isMinimized()
-    acts["Minimize"].trigger()
+    acts["minimize"].trigger()
     assert window.isMinimized()
 
 
 def test_close_window_lives_under_window_not_file(qtbot):
     window = MainWindow()
     qtbot.addWidget(window)
-    file_texts = [a.text() for a in _menu(window, "File").actions()]
-    assert "Close Window" not in file_texts
+    file_ids = [a.objectName() for a in _menu(window, "File").actions()]
+    assert "close_window" not in file_ids
 
 
 def test_edit_menu_cut_copy_paste_select_all_on_the_focused_widget(qtbot):

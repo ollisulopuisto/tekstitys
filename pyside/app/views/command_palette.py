@@ -44,6 +44,7 @@ LABEL_ROLE = Qt.ItemDataRole.UserRole + 1
 HINT_ROLE = Qt.ItemDataRole.UserRole + 2
 BADGE_ROLE = Qt.ItemDataRole.UserRole + 3
 SECTION_ROLE = Qt.ItemDataRole.UserRole + 4
+ID_ROLE = Qt.ItemDataRole.UserRole + 5
 
 # Menu actions that are not commands worth searching.
 EXCLUDED = {
@@ -75,6 +76,7 @@ class Row:
     label: str
     hint: str  # timestamp for a cue, shortcut for an action
     run: Callable[[], None]
+    id: str = ""  # the menu command's id; empty for a cue
 
 
 def action_rows(actions) -> list[Row]:
