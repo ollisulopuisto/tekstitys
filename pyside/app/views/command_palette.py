@@ -110,8 +110,14 @@ def build_rows(
     segments: list[CaptionSegment],
     actions: list[Row],
     jump: Callable[[CaptionSegment], None],
+    near_ms: int = 0,
 ) -> list[Row]:
+    """Rows for the query. With no query the cues start at the one under (or
+    last before) `near_ms`, so the palette opens where the playhead is."""
     query = query.strip()
+    if not query:
+        started = [i for i, seg in enumerate(segments) if seg.start_ms <= near_ms]
+        segments = segments[started[-1] :] if started else segments
     cues = []
     for seg in segments:
         stamp = format_timestamp(seg.start_ms)
@@ -133,9 +139,6 @@ def option_digit(key: int, text: str) -> int | None:
 
 ROW_HEIGHT = 34
 HEADING_HEIGHT = 30
-LIST_PADDING = 8
-# Tall enough for nine rows and two headings; more results scroll.
-MAX_LIST_HEIGHT = 9 * ROW_HEIGHT + 2 * HEADING_HEIGHT + 2 * LIST_PADDING
 PANEL_WIDTH = 580
 SHADOW_MARGIN = 28
 BADGE_WIDTH = 34  # fixed, so every row's shortcut hint lines up
@@ -262,13 +265,14 @@ class CommandPalette(QDialog):
     """A floating panel near the top of the window, closed by Esc or a click
     outside it (Qt's popup behaviour)."""
 
-    def __init__(self, parent, get_segments, get_actions, jump) -> None:
+    def __init__(self, parent, get_segments, get_actions, jump, get_position=None):
         super().__init__(parent, Qt.WindowType.Popup)
         self.setWindowTitle("Command Palette")
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self._get_segments = get_segments
         self._get_actions = get_actions
         self._jump = jump
+        self._get_position = get_position or (lambda: 0)
         self.rows: list[Row] = []
         self.selected = 0  # 0-based row that Enter runs
         self._item_of_row: list[int] = []  # list index of each row's item
@@ -292,7 +296,7 @@ class CommandPalette(QDialog):
         self.list.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.list.setItemDelegate(_RowDelegate(self.list))
         self.list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.list.setVerticalScrollMode(QListWidget.ScrollMode.ScrollPerPixel)
+        self.list.setVerticalScrollMode(QListWidget.ScrollMode.ScrollPerItem)
         self.list.setAccessibleName("Results")
         self.empty = QLabel("No results", self.panel)
         self.empty.setObjectName("empty")
@@ -329,7 +333,11 @@ class CommandPalette(QDialog):
 
     def refresh(self, *_args) -> None:
         self.rows = build_rows(
-            self.input.text(), self._get_segments(), self._get_actions(), self._jump
+            self.input.text(),
+            self._get_segments(),
+            self._get_actions(),
+            self._jump,
+            self._get_position(),
         )
         self.selected = 0
         self._render()
@@ -338,7 +346,7 @@ class CommandPalette(QDialog):
         self.list.clear()
         self._item_of_row = []
         last = None
-        height = 2 * LIST_PADDING
+        height = 0  # of the first MAX_ROWS rows and their headings
         for i, row in enumerate(self.rows):
             if row.section != last:
                 title = "Cues" if row.section == "cues" else "Actions"
@@ -347,7 +355,8 @@ class CommandPalette(QDialog):
                 head.setFlags(Qt.ItemFlag.ItemIsEnabled)
                 head.setSizeHint(QSize(0, HEADING_HEIGHT))
                 self.list.addItem(head)
-                height += HEADING_HEIGHT
+                if i < MAX_ROWS:
+                    height += HEADING_HEIGHT
                 last = row.section
             item = QListWidgetItem(row.label)
             item.setData(ROW_ROLE, i)
@@ -357,14 +366,15 @@ class CommandPalette(QDialog):
             item.setData(ID_ROLE, row.id)
             item.setSizeHint(QSize(0, ROW_HEIGHT))
             self.list.addItem(item)
-            height += ROW_HEIGHT
+            if i < MAX_ROWS:
+                height += ROW_HEIGHT
             self._item_of_row.append(self.list.count() - 1)
         has_rows = bool(self.rows)
         self.list.setVisible(has_rows)
         self.rule.setVisible(has_rows or bool(self.input.text()))
         self.empty.setVisible(not has_rows and bool(self.input.text()))
-        self.list.setFixedHeight(min(height, MAX_LIST_HEIGHT))
-        self.list.setViewportMargins(0, 0, 0, 0)
+        # Whole rows only: the cut falls between rows, never through one.
+        self.list.setFixedHeight(height)
         if has_rows:
             self.list.setCurrentRow(self._item_of_row[self.selected])
         self.adjustSize()
