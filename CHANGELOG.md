@@ -16,7 +16,8 @@ and this project adheres to [Calendar Versioning](https://calver.org/) (`vYY.MM.
   Actions show their shortcuts and run the menu's own item, so disabled ones do
   nothing, as in the menu. It is a floating panel near the top of the window
   with rounded highlight, aligned shortcut hints and outlined keycaps; Esc or a
-  click outside closes it. (#91)
+  click outside closes it. It opens on the cue under the playhead, and the list
+  is cut between rows, never through one. (#91)
 - Window menu gains the standard Mac Zoom item, toggling the window between
   maximized and its normal size next to Minimize and Close Window.
 - About Tekstitys: name, running version and what the app is for. Carries

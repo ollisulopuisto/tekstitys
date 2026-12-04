@@ -2031,6 +2031,7 @@ class MainWindow(QMainWindow):
                 lambda: self.project.segments,
                 lambda: action_rows(self._menu_actions),
                 self._on_segment_selected,
+                self.player.media_player.position,
             )
         self._palette.open_palette()
 
