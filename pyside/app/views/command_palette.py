@@ -33,6 +33,13 @@ IDLE_CUES = 3
 # typed character rather than the key.
 _MAC_OPTION_CHARS = {"™": 2, "£": 3, "¢": 4, "∞": 5, "§": 6, "¶": 7, "•": 8, "ª": 9}
 
+# Item data: the row's index, then the parts the list paints separately.
+ROW_ROLE = Qt.ItemDataRole.UserRole
+LABEL_ROLE = Qt.ItemDataRole.UserRole + 1
+HINT_ROLE = Qt.ItemDataRole.UserRole + 2
+BADGE_ROLE = Qt.ItemDataRole.UserRole + 3
+SECTION_ROLE = Qt.ItemDataRole.UserRole + 4
+
 # Menu actions that are not commands worth searching.
 EXCLUDED = {
     "Cut",

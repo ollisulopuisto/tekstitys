@@ -6,7 +6,15 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
 from app.models.captions import CaptionSegment
-from app.views.command_palette import build_rows, option_digit
+from app.views.command_palette import (
+    BADGE_ROLE,
+    HINT_ROLE,
+    LABEL_ROLE,
+    ROW_ROLE,
+    SECTION_ROLE,
+    build_rows,
+    option_digit,
+)
 from app.views.main_window import MainWindow
 
 
@@ -92,6 +100,11 @@ def test_option_digit_reads_mac_typed_characters():
     assert option_digit(Qt.Key.Key_A, "a") is None
 
 
+def _row_items(palette):
+    items = [palette.list.item(i) for i in range(palette.list.count())]
+    return [it for it in items if it.data(ROW_ROLE) is not None]
+
+
 def _fresh_palette(qtbot, monkeypatch):
     window = _window(qtbot)
     jumped = []
@@ -127,13 +140,12 @@ def test_alt_digit_in_the_search_field_runs_the_action(qtbot, monkeypatch):
 def test_row_one_shows_enter_until_the_selection_moves(qtbot, monkeypatch):
     _window_, palette, _jumped = _fresh_palette(qtbot, monkeypatch)
     assert palette.selected == 0
-    badges = [palette.list.item(i).text().split()[0] for i in range(1, 4)]
-    assert badges[0] == "\u21b5"  # row 1: Enter
+    badges = [it.data(BADGE_ROLE) for it in _row_items(palette)]
+    assert badges[:3] == ["\u21b5", "\u23252", "\u23253"]
     QTest.keyClick(palette.input, Qt.Key.Key_Down)
     assert palette.selected == 1
-    texts = [palette.list.item(i).text() for i in range(1, 4)]
-    assert texts[1].lstrip().startswith("\u21b5")  # Enter moved to row 2
-    assert not texts[0].lstrip().startswith("\u21b5")
+    badges = [it.data(BADGE_ROLE) for it in _row_items(palette)]
+    assert badges[:3] == ["", "\u21b5", "\u23253"]
 
 
 def test_enter_runs_the_selected_row(qtbot, monkeypatch):
@@ -170,10 +182,56 @@ def test_only_the_first_nine_rows_have_option_badges(qtbot, monkeypatch):
     ]
     palette.input.setText("zzq")
     assert len(palette.rows) == 15
-    texts = [
-        palette.list.item(i).text()
-        for i in range(palette.list.count())
-        if palette.list.item(i).data(Qt.ItemDataRole.UserRole) is not None
+    badges = [it.data(BADGE_ROLE) for it in _row_items(palette)]
+    assert badges[8] == "\u23259"
+    assert badges[9] == ""
+    assert badges[14] == ""
+
+
+def test_rows_carry_label_hint_and_badge_as_separate_fields(qtbot, monkeypatch):
+    _window_, palette, _jumped = _fresh_palette(qtbot, monkeypatch)
+    first = _row_items(palette)[0]
+    assert first.data(LABEL_ROLE) == "Hello world"
+    assert first.data(HINT_ROLE) == "00:01.000"
+    assert first.data(BADGE_ROLE) == "\u21b5"
+    transcribe = [
+        it for it in _row_items(palette) if it.data(LABEL_ROLE) == "Transcribe"
     ]
-    assert texts[8].lstrip().startswith("\u23259")
-    assert "\u2325" not in texts[9]
+    assert transcribe[0].data(HINT_ROLE)  # its shortcut, not folded into a string
+
+
+def test_section_headings_are_not_selectable(qtbot, monkeypatch):
+    _window_, palette, _jumped = _fresh_palette(qtbot, monkeypatch)
+    heads = [
+        palette.list.item(i)
+        for i in range(palette.list.count())
+        if palette.list.item(i).data(SECTION_ROLE)
+    ]
+    assert [h.data(SECTION_ROLE) for h in heads] == ["Cues", "Actions"]
+    assert all(not (h.flags() & Qt.ItemFlag.ItemIsSelectable) for h in heads)
+
+
+def test_palette_is_a_frameless_floating_panel(qtbot, monkeypatch):
+    _window_, palette, _jumped = _fresh_palette(qtbot, monkeypatch)
+    assert palette.windowFlags() & Qt.WindowType.Popup
+    assert palette.testAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+
+
+def test_palette_opens_centered_near_the_top_of_the_window(qtbot, monkeypatch):
+    window = _window(qtbot)
+    window.resize(1000, 700)
+    window.show()
+    window._palette = None
+    window.show_command_palette()
+    palette = window._palette
+    win_center = window.mapToGlobal(window.rect().center()).x()
+    assert abs(palette.geometry().center().x() - win_center) <= 2
+    top = window.mapToGlobal(window.rect().topLeft()).y()
+    assert top < palette.geometry().top() < top + 0.35 * window.height()
+
+
+def test_palette_height_follows_the_number_of_results(qtbot, monkeypatch):
+    _window_, palette, _jumped = _fresh_palette(qtbot, monkeypatch)
+    idle = palette.height()
+    palette.input.setText("second")
+    assert palette.height() < idle
