@@ -237,3 +237,45 @@ def test_palette_height_follows_the_number_of_results(qtbot, monkeypatch):
     idle = palette.height()
     palette.input.setText("second")
     assert palette.height() < idle
+
+
+def _many_segs(count=15):
+    return [
+        CaptionSegment(start_ms=i * 1000, end_ms=i * 1000 + 500, text=f"line {i}")
+        for i in range(count)
+    ]
+
+
+def test_idle_cues_start_at_the_cue_under_the_playhead():
+    rows = build_rows("", _many_segs(), [], lambda s: None, near_ms=7200)
+    assert [r.label for r in rows] == ["line 7", "line 8", "line 9"]
+
+
+def test_idle_cues_before_the_first_cue_start_at_the_first():
+    rows = build_rows("", _many_segs(), [], lambda s: None, near_ms=0)
+    assert [r.label for r in rows] == ["line 0", "line 1", "line 2"]
+
+
+def test_search_ignores_the_playhead():
+    rows = build_rows("line 1", _many_segs(), [], lambda s: None, near_ms=7200)
+    assert rows[0].label == "line 1"
+
+
+def test_palette_opens_on_the_cue_under_the_playhead(qtbot, monkeypatch):
+    window = _window(qtbot)
+    monkeypatch.setattr(window.player.media_player, "position", lambda: 65500)
+    window._palette = None
+    window.show_command_palette()
+    assert window._palette.rows[0].label == "Second line"
+
+
+def test_no_row_is_cut_off_at_the_bottom_of_the_list(qtbot, monkeypatch):
+    window, palette, _jumped = _fresh_palette(qtbot, monkeypatch)
+    window.project.segments = _many_segs()
+    palette.input.setText("line")
+    palette.show()
+    viewport = palette.list.viewport().rect()
+    for i in range(palette.list.count()):
+        rect = palette.list.visualItemRect(palette.list.item(i))
+        # Each item is wholly inside the list or wholly past it.
+        assert rect.bottom() <= viewport.bottom() or rect.top() > viewport.bottom()
