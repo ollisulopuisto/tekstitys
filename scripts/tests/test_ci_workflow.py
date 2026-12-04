@@ -57,3 +57,31 @@ class MacTestsPlacementTests(unittest.TestCase):
         text = (WORKFLOWS / "release.yml").read_text()
         self.assertIn("uses: ./.github/workflows/macos-tests.yml", text)
         self.assertRegex(text, r"(?m)^    needs: \[build, tests\]$")
+
+
+class OneMacJobTests(unittest.TestCase):
+    """The macOS suites share one runner: one queue slot, one ffmpeg install."""
+
+    def setUp(self):
+        self.text = (WORKFLOWS / "macos-tests.yml").read_text()
+
+    def test_a_single_macos_job(self):
+        self.assertEqual(len(re.findall(r"(?m)^    runs-on: macos", self.text)), 1)
+
+    def test_ffmpeg_is_fetched_once(self):
+        self.assertEqual(self.text.count("scripts/download-binaries.sh"), 1)
+
+    def test_pytest_keeps_its_hang_cutoff(self):
+        # Modal dialogs once froze the Qt loop where pytest-timeout cannot
+        # interrupt, so the pytest step has its own hard cut-off.
+        m = re.search(
+            r"(?ms)^      - name: pytest\n(?P<step>.*?)(?=^      - |\Z)", self.text
+        )
+        self.assertIsNotNone(m, "no pytest step")
+        self.assertRegex(m.group("step"), r"timeout-minutes: \d+")
+
+    def test_rust_tests_run_before_the_python_suite(self):
+        self.assertLess(
+            self.text.index("cargo test --release"),
+            self.text.index("python -m pytest"),
+        )
