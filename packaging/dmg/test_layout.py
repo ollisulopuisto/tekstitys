@@ -97,6 +97,76 @@ class Contract(unittest.TestCase):
             self.assertFalse(any(c[0] in ("codesign", "xcrun") for c in commands))
             return commands
 
+    def _detach_case(self, detach_results, still_mounted):
+        """restyle() with a scripted `hdiutil detach`.
+
+        detach_results: one entry per detach call, True = succeeds, False = fails
+        with hdiutil's "No such file or directory" (the failure seen on a runner).
+        still_mounted: what `hdiutil info` then says about our mount point.
+        """
+        with tempfile.TemporaryDirectory() as td:
+            image = Path(td) / "test image.dmg"
+            image.write_bytes(b"original signed image")
+            background = HERE / next(HERE.glob("welcome*.png")).name
+            detaches = iter(detach_results)
+            commands = []
+            mounts = []
+
+            def fake_run(*args):
+                commands.append(args)
+                if args[:2] == ("hdiutil", "convert"):
+                    Path(args[-1]).write_bytes(b"new image")
+                elif args[:2] == ("hdiutil", "attach"):
+                    mount = Path(args[args.index("-mountpoint") + 1])
+                    mounts.append(str(mount))
+                    (mount / "Test App.app").mkdir()
+                    return plistlib.dumps(
+                        {"system-entities": [{"mount-point": str(mount)}]}
+                    )
+                elif args[0] == "osascript":
+                    (Path(args[2]) / ".DS_Store").write_bytes(b"layout")
+                elif args[:2] == ("hdiutil", "detach"):
+                    if not next(detaches, False):
+                        raise subprocess.CalledProcessError(
+                            1,
+                            args,
+                            b"hdiutil: detach failed - No such file or directory",
+                        )
+                elif args[:2] == ("hdiutil", "info"):
+                    entities = [{"mount-point": mounts[0]}] if still_mounted else []
+                    return plistlib.dumps({"images": [{"system-entities": entities}]})
+                return b"ok"
+
+            with (
+                mock.patch.object(layout.sys, "platform", "darwin"),
+                mock.patch.object(layout, "run", fake_run),
+                mock.patch.object(layout.time, "sleep"),
+                mock.patch.dict(os.environ, {"DMG_WELCOME_CAPTURE_LOG": "0"}),
+            ):
+                try:
+                    layout.restyle(image, "Test App.app", background)
+                    error = None
+                except subprocess.CalledProcessError as exc:
+                    error = exc
+            return error, image.read_bytes(), commands
+
+    def test_detach_of_a_mount_that_is_already_gone_is_not_an_error(self):
+        error, image, _commands = self._detach_case([False], still_mounted=False)
+        self.assertIsNone(error)
+        self.assertEqual(image, b"new image")
+
+    def test_a_transient_detach_failure_is_retried(self):
+        error, image, commands = self._detach_case([False, True], still_mounted=True)
+        self.assertIsNone(error)
+        self.assertEqual(image, b"new image")
+        self.assertEqual(sum(c[:2] == ("hdiutil", "detach") for c in commands), 2)
+
+    def test_a_detach_that_never_succeeds_still_fails_and_keeps_the_original(self):
+        error, image, commands = self._detach_case([], still_mounted=True)
+        self.assertIsNotNone(error)
+        self.assertEqual(image, b"original signed image")
+        self.assertFalse(any("-force" in c for c in commands))
+
     def test_atomic_replacement_and_spaces(self):
         commands = self._simulate()
         self.assertTrue(any(c[:2] == ("hdiutil", "verify") for c in commands))
