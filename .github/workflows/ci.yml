@@ -9,6 +9,12 @@ on:
 permissions:
   contents: read
 
+# Pull requests cancel their own older runs. Pushes to main must finish: a
+# cancelled run never reaches the post-step that saves the Rust build cache.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'push' }}
+
 jobs:
   changes:
     runs-on: ubuntu-latest
@@ -26,6 +32,9 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+
+      - name: CI workflow contract tests
+        run: python3 -m unittest scripts/tests/test_ci_workflow.py -v
 
       - uses: dorny/paths-filter@v3
         id: filter
