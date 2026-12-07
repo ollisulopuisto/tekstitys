@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from app.theme import ACCENT
 from app.views.caption_panel import format_timestamp
 from app.views.tile_buttons import SMALL_QSS, icon
 from app.views.video_canvas import VideoCanvasWidget
@@ -68,7 +69,7 @@ class Scrubber(QWidget):
         painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(QColor("#3f3f46"))
         painter.drawRoundedRect(QRectF(0, centre - 2, self.width(), 4), 2, 2)
-        painter.setBrush(QColor("#6366f1"))
+        painter.setBrush(QColor(ACCENT))
         painter.drawRoundedRect(QRectF(0, centre - 2, x, 4), 2, 2)
         painter.setBrush(QColor("#ffffff"))
         painter.drawEllipse(QPointF(x, centre), 6, 6)

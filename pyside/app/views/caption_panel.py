@@ -47,7 +47,8 @@ from app.models.captions import (
 from app.services.preset_manager import PresetManager
 from app.services.proofreading import Cue
 from app.services.proofreading_worker import Proofreader
-from app.views.tile_buttons import SMALL_QSS, tile
+from app.theme import ACCENT_SOFT, qss
+from app.views.tile_buttons import SMALL_QSS, icon, tile
 from app.views.wrapped_text import WrappedText
 
 SPELL_ERROR_COLOR = "#f87171"
@@ -355,7 +356,7 @@ class CaptionPanelWidget(QWidget):
         self.btn_fix_orphans.clicked.connect(self._on_fix_orphans_clicked)
 
         self.btn_save = tile("Save", "save", compact=True)
-        self.btn_save.setToolTip("Save captions to sidecar file (.capslap.json)")
+        self.btn_save.setToolTip("Save captions")
         self.btn_save.clicked.connect(self.save_requested.emit)
 
         # Three equal columns: every button in a row lines up with the one above.
@@ -401,7 +402,8 @@ class CaptionPanelWidget(QWidget):
             lambda *_args: self.cue_table.resizeRowsToContents()
         )
         self.cue_table.verticalHeader().setVisible(False)
-        self.cue_table.setStyleSheet("""
+        self.cue_table.setStyleSheet(
+            qss("""
             QTableWidget {
                 background-color: #18181b;
                 gridline-color: #27272a;
@@ -410,7 +412,7 @@ class CaptionPanelWidget(QWidget):
                 color: #f4f4f5;
             }
             QTableWidget::item:selected {
-                background-color: #312e81;
+                background-color: $accent_tint;
                 color: #ffffff;
             }
             QHeaderView::section {
@@ -421,6 +423,7 @@ class CaptionPanelWidget(QWidget):
                 font-size: 11px;
             }
         """)
+        )
         self.cue_table.itemSelectionChanged.connect(self._on_table_selection_changed)
         self.cue_table.itemChanged.connect(self._on_table_item_changed)
         self.cue_table.setItemDelegateForColumn(COL_TEXT, SpellCheckDelegate(self))
@@ -475,7 +478,8 @@ class CaptionPanelWidget(QWidget):
         self.btn_shift_next.clicked.connect(self._on_shift_next_clicked)
         row_shift.addWidget(self.btn_shift_next, 2, 1, 1, 2)
 
-        self.btn_delete_empty = QPushButton("🗑 Delete Empty")
+        self.btn_delete_empty = QPushButton("Delete Empty")
+        self.btn_delete_empty.setIcon(icon("trash"))
         self.btn_delete_empty.setToolTip(
             "Delete the selected caption slot once all its words have been "
             "shifted away and it is empty"
@@ -545,7 +549,7 @@ class CaptionPanelWidget(QWidget):
 
         self.lbl_anchor_value = QLabel("75.0%")
         self.lbl_anchor_value.setStyleSheet(
-            "font-weight: bold; font-size: 11px; color: #818cf8;"
+            f"font-weight: bold; font-size: 11px; color: {ACCENT_SOFT};"
         )
         pos_header.addWidget(
             self.lbl_anchor_value, 0, 2, alignment=Qt.AlignmentFlag.AlignRight
@@ -633,7 +637,8 @@ class CaptionPanelWidget(QWidget):
         self.btn_save_preset.clicked.connect(self._on_save_preset_clicked)
         row_preset.addWidget(self.btn_save_preset)
 
-        self.btn_delete_preset = QPushButton("✕")
+        self.btn_delete_preset = QPushButton()
+        self.btn_delete_preset.setIcon(icon("close"))
         self.btn_delete_preset.setToolTip("Delete selected custom preset")
         self.btn_delete_preset.setFixedWidth(24)
         self.btn_delete_preset.setStyleSheet(
@@ -809,7 +814,7 @@ class CaptionPanelWidget(QWidget):
         if custom_presets:
             self.combo_template.insertSeparator(self.combo_template.count())
             for name in custom_presets:
-                self.combo_template.addItem(f"★ {name}", name)
+                self.combo_template.addItem(name, name)
 
         self.combo_template.addItem("Custom", "custom")
 

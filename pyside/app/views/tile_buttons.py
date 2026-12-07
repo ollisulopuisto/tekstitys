@@ -15,6 +15,8 @@ from PySide6.QtGui import QIcon, QPainter, QPixmap
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import QSizePolicy, QToolButton
 
+from app.theme import qss
+
 NORMAL = "#e4e4e7"
 ACTIVE = "#ffffff"
 DISABLED = "#52525b"
@@ -32,6 +34,8 @@ _ICONS = {
     "pause": '<path d="M8 5v14M16 5v14"/>',
     "stop": '<rect x="6" y="6" width="12" height="12" rx="1.5"/>',
     "share": '<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/>',
+    "trash": '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
+    "close": '<path d="M6 6l12 12M18 6 6 18"/>',
     "plus": '<path d="M12 5v14M5 12h14"/>',
     "mic": '<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5"/>',
     "wand": '<path d="M15 4l5 5L9 20H4v-5z"/><path d="M13 6l5 5"/>',
@@ -93,37 +97,37 @@ def chevron_url() -> str:
     return path.as_posix()
 
 
-TILE_QSS = """
+TILE_QSS = qss("""
 QToolButton#tile {
     background-color: #27272a; border: 1px solid #3f3f46; border-radius: 8px;
     color: #e4e4e7; font-size: 11px; font-weight: 500; padding: 3px 4px;
 }
 QToolButton#tile:hover { background-color: #3f3f46; border-color: #52525b; color: #ffffff; }
 QToolButton#tile:pressed { background-color: #18181b; border-color: #3f3f46; }
-QToolButton#tile:checked { background-color: #312e81; border-color: #6366f1; color: #ffffff; }
-QToolButton#tile:checked:hover { background-color: #3730a3; }
+QToolButton#tile:checked { background-color: $accent_tint; border-color: $accent; color: #ffffff; }
+QToolButton#tile:checked:hover { background-color: $accent_tint_hover; }
 QToolButton#tile:disabled { background-color: #1c1c1f; border-color: #27272a; color: #52525b; }
-QToolButton#tile:focus { border-color: #6366f1; }
+QToolButton#tile:focus { border-color: $accent; }
 QToolButton[popupMode="2"] { padding-right: 14px; }
 QToolButton::menu-indicator { subcontrol-origin: padding; subcontrol-position: right center; right: 4px; width: 8px; }
 QToolButton#primary {
-    background-color: #4f46e5; border: 1px solid #818cf8; border-radius: 8px;
+    background-color: $accent_strong; border: 1px solid $accent_soft; border-radius: 8px;
     color: #ffffff; font-size: 12px; font-weight: 700; padding: 3px 4px;
 }
-QToolButton#primary:hover { background-color: #6366f1; border-color: #a5b4fc; }
-QToolButton#primary:pressed { background-color: #4338ca; border-color: #6366f1; }
+QToolButton#primary:hover { background-color: $accent; border-color: $accent_light; }
+QToolButton#primary:pressed { background-color: $accent_deep; border-color: $accent; }
 QToolButton#primary:disabled { background-color: #1c1c1f; border-color: #27272a; color: #52525b; }
-"""
+""")
 
 # Plain QPushButtons in the panels: the same quiet look as a tile, one size down.
-SMALL_QSS = """
+SMALL_QSS = qss("""
 QPushButton { background-color: #27272a; border: 1px solid #3f3f46; border-radius: 6px;
     color: #e4e4e7; font-size: 11px; padding: 2px 8px; }
 QPushButton:hover { background-color: #3f3f46; border-color: #52525b; color: #ffffff; }
 QPushButton:pressed { background-color: #18181b; }
-QPushButton:checked { background-color: #312e81; border-color: #6366f1; color: #ffffff; }
+QPushButton:checked { background-color: $accent_tint; border-color: $accent; color: #ffffff; }
 QPushButton:disabled { background-color: #1c1c1f; border-color: #27272a; color: #52525b; }
-"""
+""")
 
 # One height for every control in a row: tiles, combo boxes, small buttons.
 ROW_HEIGHT = 28

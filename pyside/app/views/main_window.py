@@ -79,6 +79,7 @@ from app.models.review import (
 )
 from app.views.caption_panel import CaptionPanelWidget, format_timestamp
 from app.shortcuts import COMMANDS, shortcut_label
+from app.theme import qss
 from app.views.command_palette import CommandPalette, action_rows
 from app.views.settings_dialog import OrukeetSettingsDialog
 from app.services import vision_frames
@@ -162,7 +163,7 @@ MAX_LAYER_RENDERS = 3
 
 # Dark combo boxes to match the buttons; without this the text is white on white.
 def combo_style() -> str:
-    return (
+    return qss(
         "QComboBox { background-color: #27272a; color: #e4e4e7; font-size: 11px; "
         "font-weight: 500; border: 1px solid #3f3f46; border-radius: 8px; "
         "padding: 2px 8px; }"
@@ -170,7 +171,7 @@ def combo_style() -> str:
         "QComboBox::drop-down { border: none; width: 18px; }"
         f"QComboBox::down-arrow {{ image: url({chevron_url()}); width: 12px; height: 12px; }}"
         "QComboBox QAbstractItemView { background-color: #27272a; color: #f4f4f5; "
-        "selection-background-color: #4f46e5; }"
+        "selection-background-color: $accent_strong; }"
     )
 
 
@@ -391,7 +392,7 @@ class MainWindow(QMainWindow):
         self.save_btn = dense_tile(
             "Save",
             "save",
-            f"Save captions to sidecar file (.capslap.json) [{shortcut_label('save_project')}]",
+            f"Save captions [{shortcut_label('save_project')}]",
         )
         self.save_btn.clicked.connect(self._on_save_requested)
         self.save_btn.setEnabled(False)
@@ -645,7 +646,8 @@ class MainWindow(QMainWindow):
         self.progress_bar.setTextVisible(True)
         self.progress_bar.setFixedHeight(14)
         self.progress_bar.setFixedWidth(160)
-        self.progress_bar.setStyleSheet("""
+        self.progress_bar.setStyleSheet(
+            qss("""
             QProgressBar {
                 background-color: #27272a;
                 border: 1px solid #3f3f46;
@@ -656,10 +658,11 @@ class MainWindow(QMainWindow):
                 font-weight: 600;
             }
             QProgressBar::chunk {
-                background-color: #6366f1;
+                background-color: $accent;
                 border-radius: 3px;
             }
         """)
+        )
         self.progress_bar.setVisible(False)
         self.status.addPermanentWidget(self.progress_bar)
         self.broll_cancel_btn = QPushButton("Cancel B-roll")
@@ -722,12 +725,13 @@ class MainWindow(QMainWindow):
         self.core.progress.connect(self._on_core_progress)
 
     def _setup_dark_theme(self) -> None:
-        self.setStyleSheet("""
+        self.setStyleSheet(
+            qss("""
             QMainWindow { background-color: #0f0f11; color: #f4f4f5; }
             QDialog, QMessageBox { background-color: #18181b; color: #f4f4f5; }
             QDialog QLabel, QMessageBox QLabel { color: #f4f4f5; background: transparent; }
             QDialog QComboBox, QDialog QLineEdit { background-color: #27272a; color: #f4f4f5; border: 1px solid #52525b; padding: 4px; }
-            QDialog QAbstractItemView { background-color: #27272a; color: #f4f4f5; selection-background-color: #4f46e5; }
+            QDialog QAbstractItemView { background-color: #27272a; color: #f4f4f5; selection-background-color: $accent_strong; }
             QWidget { color: #f4f4f5; }
             QGroupBox { font-weight: bold; border: 1px solid #27272a; border-radius: 6px; margin-top: 10px; padding-top: 10px; }
             QGroupBox::title { subcontrol-origin: margin; left: 10px; padding: 0 4px; color: #a1a1aa; }
@@ -736,14 +740,15 @@ class MainWindow(QMainWindow):
             QPushButton:pressed { background-color: #52525b; }
             QPushButton:disabled { background-color: #18181b; color: #52525b; border-color: #27272a; }
             QSlider::groove:horizontal { height: 6px; background: #27272a; border-radius: 3px; }
-            QSlider::sub-page:horizontal { background: #6366f1; border-radius: 3px; }
+            QSlider::sub-page:horizontal { background: $accent; border-radius: 3px; }
             QSlider::handle:horizontal { background: #ffffff; width: 14px; margin: -4px 0; border-radius: 7px; }
             QStatusBar { background-color: #18181b; border-top: 1px solid #27272a; color: #a1a1aa; }
             QSplitter::handle { background-color: #27272a; }
             QTabBar::tab { background: #18181b; color: #a1a1aa; padding: 7px 10px; border-top-left-radius: 6px; border-top-right-radius: 6px; font-weight: 600; margin-right: 2px; }
-            QTabBar::tab:selected { background: #4f46e5; color: #ffffff; }
+            QTabBar::tab:selected { background: $accent_strong; color: #ffffff; }
             QTabBar::tab:hover:!selected { background: #27272a; color: #e4e4e7; }
         """)
+        )
 
     def _setup_perf_timer(self) -> None:
         self.perf_timer = QTimer(self)
@@ -1911,10 +1916,12 @@ class MainWindow(QMainWindow):
         self._menu_actions: list[QAction] = []
         bar = self.menuBar()
         bar.setStyleSheet(
-            "QMenuBar { background-color: #18181b; color: #f4f4f5; } "
-            "QMenuBar::item:selected { background-color: #27272a; } "
-            "QMenu { background-color: #27272a; color: #f4f4f5; } "
-            "QMenu::item:selected { background-color: #4f46e5; }"
+            qss(
+                "QMenuBar { background-color: #18181b; color: #f4f4f5; } "
+                "QMenuBar::item:selected { background-color: #27272a; } "
+                "QMenu { background-color: #27272a; color: #f4f4f5; } "
+                "QMenu::item:selected { background-color: $accent_strong; }"
+            )
         )
 
         def press(button: QPushButton):

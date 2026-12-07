@@ -8,6 +8,10 @@ and this project adheres to [Calendar Versioning](https://calver.org/) (`vYY.MM.
 ## [Unreleased]
 
 ### Added
+- Delete Empty and the preset delete button use line icons like the other
+  buttons, custom presets lose their star prefix, and the Save tooltips no
+  longer name the file format. The accent colour is defined once, in
+  `pyside/app/theme.py`.
 - **Command palette (Cmd/Ctrl+K, View menu).** Type to jump to a caption by
   its text or timestamp, or to run a menu action. Enter runs row 1,
   Option/Alt+2 to 9 run rows 2 to 9, even when the search field has focus
