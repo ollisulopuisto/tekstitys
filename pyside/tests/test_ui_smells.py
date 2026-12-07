@@ -65,3 +65,12 @@ def test_the_theme_module_names_the_accent():
     from app import theme
 
     assert theme.ACCENT.startswith("#")
+
+
+def test_no_stylesheet_keeps_an_unfilled_accent_token(qtbot):
+    from PySide6.QtWidgets import QWidget
+
+    window = MainWindow()
+    qtbot.addWidget(window)
+    widgets = [window, window.menuBar(), *window.findChildren(QWidget)]
+    assert [w for w in widgets if "$accent" in w.styleSheet()] == []
