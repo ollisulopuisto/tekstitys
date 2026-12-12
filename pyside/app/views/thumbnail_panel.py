@@ -6,6 +6,7 @@ be saved, so the words can be checked before the PNG is written.
 
 from PySide6.QtCore import QSize, Qt, Signal
 from app import theme
+from app import labels
 from app.models.captions import CaptionStyle
 from app.views.caption_panel import format_timestamp
 from PySide6.QtGui import (
@@ -150,15 +151,15 @@ class ThumbnailPanel(QWidget):
         self.title_edit.textChanged.connect(self._on_title_edited)
         side.addWidget(self.title_edit)
 
-        self.capture_btn = QPushButton("Capture frame")
+        self.capture_btn = QPushButton(labels.label("Capture frame"))
         self.capture_btn.setToolTip("Take the frame under the playhead")
         self.capture_btn.clicked.connect(self.capture_requested.emit)
-        self.save_btn = QPushButton("Save thumbnail…")
+        self.save_btn = QPushButton(labels.label("Save thumbnail…"))
         self.save_btn.setEnabled(False)
         self.save_btn.clicked.connect(lambda: self.save_requested.emit(self.rendered()))
         side.addWidget(self.capture_btn)
         side.addWidget(self.save_btn)
-        self.suggest_btn = QPushButton("Suggest frames")
+        self.suggest_btn = QPushButton(labels.label("Suggest frames"))
         self.suggest_btn.setToolTip(
             "Look through the video for the most expressive frames, by Apple Vision"
         )

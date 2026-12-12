@@ -27,6 +27,7 @@ from PySide6.QtWidgets import (
 
 from app import theme
 from app.models.captions import CaptionSegment
+from app.shortcuts import COMMANDS
 from app.views.caption_panel import format_timestamp
 
 # Rows with an Option+N chord (Enter takes row 1 until the selection moves).
@@ -46,6 +47,7 @@ HINT_ROLE = Qt.ItemDataRole.UserRole + 2
 BADGE_ROLE = Qt.ItemDataRole.UserRole + 3
 SECTION_ROLE = Qt.ItemDataRole.UserRole + 4
 ID_ROLE = Qt.ItemDataRole.UserRole + 5
+SUBTITLE_ROLE = Qt.ItemDataRole.UserRole + 6
 
 # Menu commands (by id, see app/shortcuts.py) that are not worth searching.
 EXCLUDED = {
@@ -78,6 +80,7 @@ class Row:
     hint: str  # timestamp for a cue, shortcut for an action
     run: Callable[[], None]
     id: str = ""  # the menu command's id; empty for a cue
+    subtitle: str = ""  # the command's one-sentence hint
 
 
 def action_rows(actions) -> list[Row]:
@@ -91,10 +94,11 @@ def action_rows(actions) -> list[Row]:
     return [
         Row(
             "actions",
-            seen[i].text().replace("&", ""),
+            COMMANDS[i].text,  # sentence case; the menu's text follows the platform
             seen[i].shortcut().toString(QKeySequence.SequenceFormat.NativeText),
             lambda a=seen[i]: a.trigger(),
             i,
+            COMMANDS[i].hint,
         )
         for i in ids
     ]
@@ -127,7 +131,9 @@ def build_rows(
                 Row("cues", seg.text.strip() or "(empty)", stamp, lambda s=seg: jump(s))
             )
     cues = cues[: IDLE_CUES if not query else MAX_RESULTS]
-    acts = [r for r in actions if not query or matches(query, r.label)]
+    acts = [
+        r for r in actions if not query or matches(query, f"{r.label} {r.subtitle}")
+    ]
     return (cues + acts)[:MAX_RESULTS]
 
 
@@ -139,6 +145,7 @@ def option_digit(key: int, text: str) -> int | None:
 
 
 ROW_HEIGHT = 34
+SUBTITLE_ROW_HEIGHT = 44
 HEADING_HEIGHT = 30
 PANEL_WIDTH = 580
 SHADOW_MARGIN = 28
@@ -156,7 +163,12 @@ class _RowDelegate(QStyledItemDelegate):
     chord in a small outlined keycap at the right."""
 
     def sizeHint(self, option, index) -> QSize:
-        height = HEADING_HEIGHT if index.data(SECTION_ROLE) else ROW_HEIGHT
+        if index.data(SECTION_ROLE):
+            height = HEADING_HEIGHT
+        elif index.data(SUBTITLE_ROLE):
+            height = SUBTITLE_ROW_HEIGHT
+        else:
+            height = ROW_HEIGHT
         return QSize(option.rect.width(), height)
 
     def paint(self, painter, option, index) -> None:
@@ -222,17 +234,32 @@ class _RowDelegate(QStyledItemDelegate):
             right -= hint_width + 14
         label_rect = inner.adjusted(12, 0, 0, 0)
         label_rect.setRight(right)
-        label = painter.fontMetrics().elidedText(
+        subtitle = index.data(SUBTITLE_ROLE) or ""
+        align = Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
+        if subtitle:
+            half = label_rect.height() // 2
+            small = QFont(option.font)
+            small.setPointSizeF(small.pointSizeF() * 0.85)
+            top = label_rect.adjusted(0, 3, 0, -half + 3)
+            bottom = label_rect.adjusted(0, half - 3, 0, -3)
+            painter.setFont(small)
+            painter.setPen(quiet)
+            painter.drawText(
+                bottom,
+                int(align),
+                painter.fontMetrics().elidedText(
+                    subtitle, Qt.TextElideMode.ElideRight, bottom.width()
+                ),
+            )
+            painter.setFont(option.font)
+            label_rect = top
+        text = painter.fontMetrics().elidedText(
             index.data(LABEL_ROLE) or "",
             Qt.TextElideMode.ElideRight,
             label_rect.width(),
         )
         painter.setPen(QColor(theme.token("accent_text")) if selected else _TEXT)
-        painter.drawText(
-            label_rect,
-            int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter),
-            label,
-        )
+        painter.drawText(label_rect, int(align), text)
         painter.restore()
 
 
@@ -367,10 +394,12 @@ class CommandPalette(QDialog):
             item.setData(HINT_ROLE, row.hint)
             item.setData(BADGE_ROLE, self._badge(i))
             item.setData(ID_ROLE, row.id)
-            item.setSizeHint(QSize(0, ROW_HEIGHT))
+            item.setData(SUBTITLE_ROLE, row.subtitle)
+            row_height = SUBTITLE_ROW_HEIGHT if row.subtitle else ROW_HEIGHT
+            item.setSizeHint(QSize(0, row_height))
             self.list.addItem(item)
             if i < MAX_ROWS:
-                height += ROW_HEIGHT
+                height += row_height
             self._item_of_row.append(self.list.count() - 1)
         has_rows = bool(self.rows)
         self.list.setVisible(has_rows)

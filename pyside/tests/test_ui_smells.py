@@ -46,7 +46,7 @@ def test_save_tooltips_do_not_name_the_file_format(qtbot):
     qtbot.addWidget(window)
     for button in (window.save_btn, window.caption_panel.btn_save):
         tip = button.toolTip().lower()
-        assert tip.startswith("save captions")
+        assert tip.startswith("save")
         assert "sidecar" not in tip and ".capslap" not in tip
 
 

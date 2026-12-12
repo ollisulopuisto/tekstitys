@@ -28,6 +28,7 @@ from PySide6.QtWidgets import (
 )
 
 from app.fonts import get_categorized_fonts, init_app_fonts
+from app import labels
 from app.models.captions import (
     STYLE_PRESETS,
     CaptionSegment,
@@ -329,20 +330,20 @@ class CaptionPanelWidget(QWidget):
         self.btn_orukeet_settings.clicked.connect(self.orukeet_settings_requested.emit)
         header_layout.addWidget(self.btn_orukeet_settings, 1, 1)
 
-        self.btn_autoplace = tile("Auto Dodge", "wand", compact=True)
+        self.btn_autoplace = tile("Auto dodge", "wand", compact=True)
         self.btn_autoplace.setToolTip(
             "Analyze video frame activity and automatically dodge faces/busy areas"
         )
         self.btn_autoplace.clicked.connect(self.auto_place_requested.emit)
 
-        self.btn_combine_syllables = tile("Fix Syllables", "text", compact=True)
+        self.btn_combine_syllables = tile("Fix syllables", "text", compact=True)
         self.btn_combine_syllables.setToolTip(
             "Combine separated syllables and fix broken words across segments"
         )
         self.btn_combine_syllables.clicked.connect(self._on_combine_syllables_clicked)
         header_layout.addWidget(self.btn_combine_syllables, 2, 0, 1, 2)
 
-        self.btn_group_words = tile("Group Words", "grid", compact=True)
+        self.btn_group_words = tile("Group words", "grid", compact=True)
         self.btn_group_words.setToolTip(
             "Merge a word-per-cue transcript into phrase-sized cues, breaking "
             "on sentence ends, pauses and length — what you need when every "
@@ -351,7 +352,7 @@ class CaptionPanelWidget(QWidget):
         self.btn_group_words.clicked.connect(self._on_group_words_clicked)
         header_layout.addWidget(self.btn_group_words, 2, 2)
 
-        self.btn_fix_orphans = tile("Fix Orphans", "align", compact=True)
+        self.btn_fix_orphans = tile("Fix orphans", "align", compact=True)
         self.btn_fix_orphans.setToolTip(
             "Prevent trailing conjunctions ('tai', 'ja') and lone words after commas"
         )
@@ -465,7 +466,7 @@ class CaptionPanelWidget(QWidget):
         self.btn_mark_end.clicked.connect(self.mark_end_requested.emit)
         row_shift.addWidget(self.btn_mark_end, 1, 1)
 
-        self.btn_shift_prev = QPushButton("◀ Shift Start")
+        self.btn_shift_prev = QPushButton(labels.label("◀ shift start"))
         self.btn_shift_prev.setToolTip(
             "Move first word of selected segment to previous segment"
         )
@@ -473,7 +474,7 @@ class CaptionPanelWidget(QWidget):
         self.btn_shift_prev.clicked.connect(self._on_shift_prev_clicked)
         row_shift.addWidget(self.btn_shift_prev, 2, 0)
 
-        self.btn_shift_next = QPushButton("Shift End ▶")
+        self.btn_shift_next = QPushButton(labels.label("shift end ▶"))
         self.btn_shift_next.setToolTip(
             "Move last word of selected segment to next segment"
         )
@@ -481,7 +482,7 @@ class CaptionPanelWidget(QWidget):
         self.btn_shift_next.clicked.connect(self._on_shift_next_clicked)
         row_shift.addWidget(self.btn_shift_next, 2, 1, 1, 2)
 
-        self.btn_delete_empty = QPushButton("Delete Empty")
+        self.btn_delete_empty = QPushButton(labels.label("Delete empty"))
         self.btn_delete_empty.setIcon(icon("trash"))
         self.btn_delete_empty.setToolTip(
             "Delete the selected caption slot once all its words have been "
@@ -542,7 +543,7 @@ class CaptionPanelWidget(QWidget):
         )
         pos_header.addWidget(self.btn_bottom, 1, 2)
 
-        self.btn_apply_all = QPushButton("Apply to All")
+        self.btn_apply_all = QPushButton(labels.label("Apply to all"))
         self.btn_apply_all.setToolTip(
             "Set this vertical position for every caption in the video "
             "(replaces all per-caption position overrides with one)"
@@ -637,7 +638,7 @@ class CaptionPanelWidget(QWidget):
         self.combo_template.currentIndexChanged.connect(self._on_template_changed)
         row_preset.addWidget(self.combo_template, stretch=1)
 
-        self.btn_save_preset = QPushButton("Save Preset...")
+        self.btn_save_preset = QPushButton(labels.label("Save preset…"))
         self.btn_save_preset.setToolTip(
             "Save current style preference (font, color, size, etc.) for this show"
         )
