@@ -64,7 +64,7 @@ def test_the_indigo_accent_is_defined_only_in_the_theme_module():
 def test_the_theme_module_names_the_accent():
     from app import theme
 
-    assert theme.ACCENT.startswith("#")
+    assert theme.token("accent").startswith("#")
 
 
 def test_no_stylesheet_keeps_an_unfilled_accent_token(qtbot):

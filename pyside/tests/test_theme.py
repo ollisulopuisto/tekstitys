@@ -114,10 +114,7 @@ def test_a_solid_accent_fill_belongs_to_the_primary_button_alone(qtbot):
     from app.views.tile_buttons import TILE_QSS
 
     solid = re.findall(r"([^{}]*)\{[^}]*background-color:\s*\$accent\b", TILE_QSS)
-    assert [s.strip() for s in solid] == [
-        "QToolButton#primary",
-        "QToolButton#primary:hover",
-    ]
+    assert [s.strip() for s in solid] == ["QToolButton#primary"]
 
 
 def test_corners_come_from_the_scale_not_from_literals():

@@ -15,7 +15,7 @@ from PySide6.QtGui import QIcon, QPainter, QPixmap
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import QSizePolicy, QToolButton
 
-from app.theme import qss
+from app import theme
 
 NORMAL = "#e4e4e7"
 ACTIVE = "#ffffff"
@@ -97,37 +97,37 @@ def chevron_url() -> str:
     return path.as_posix()
 
 
-TILE_QSS = qss("""
+TILE_QSS = """
 QToolButton#tile {
-    background-color: #27272a; border: 1px solid #3f3f46; border-radius: 8px;
+    background-color: #27272a; border: 1px solid #3f3f46; border-radius: $radius_md;
     color: #e4e4e7; font-size: 11px; font-weight: 500; padding: 3px 4px;
 }
 QToolButton#tile:hover { background-color: #3f3f46; border-color: #52525b; color: #ffffff; }
 QToolButton#tile:pressed { background-color: #18181b; border-color: #3f3f46; }
-QToolButton#tile:checked { background-color: $accent_tint; border-color: $accent; color: #ffffff; }
-QToolButton#tile:checked:hover { background-color: $accent_tint_hover; }
+QToolButton#tile:checked { background-color: $accent_subtle; border-color: $accent; color: $accent_text; }
+QToolButton#tile:checked:hover { border-color: $accent_hover; }
 QToolButton#tile:disabled { background-color: #1c1c1f; border-color: #27272a; color: #52525b; }
-QToolButton#tile:focus { border-color: $accent; }
+QToolButton#tile:focus { border-color: $focus_ring; }
 QToolButton[popupMode="2"] { padding-right: 14px; }
 QToolButton::menu-indicator { subcontrol-origin: padding; subcontrol-position: right center; right: 4px; width: 8px; }
 QToolButton#primary {
-    background-color: $accent_strong; border: 1px solid $accent_soft; border-radius: 8px;
-    color: #ffffff; font-size: 12px; font-weight: 700; padding: 3px 4px;
+    background-color: $accent; border: 1px solid $accent_hover; border-radius: $radius_md;
+    color: $text_on_accent; font-size: 12px; font-weight: 700; padding: 3px 4px;
 }
-QToolButton#primary:hover { background-color: $accent; border-color: $accent_light; }
+QToolButton#primary:hover { background-color: $accent_hover; border-color: $accent_hover; }
 QToolButton#primary:pressed { background-color: $accent_deep; border-color: $accent; }
 QToolButton#primary:disabled { background-color: #1c1c1f; border-color: #27272a; color: #52525b; }
-""")
+"""
 
 # Plain QPushButtons in the panels: the same quiet look as a tile, one size down.
-SMALL_QSS = qss("""
-QPushButton { background-color: #27272a; border: 1px solid #3f3f46; border-radius: 6px;
+SMALL_QSS = """
+QPushButton { background-color: #27272a; border: 1px solid #3f3f46; border-radius: $radius_sm;
     color: #e4e4e7; font-size: 11px; padding: 2px 8px; }
 QPushButton:hover { background-color: #3f3f46; border-color: #52525b; color: #ffffff; }
 QPushButton:pressed { background-color: #18181b; }
-QPushButton:checked { background-color: $accent_tint; border-color: $accent; color: #ffffff; }
+QPushButton:checked { background-color: $accent_subtle; border-color: $accent; color: $accent_text; }
 QPushButton:disabled { background-color: #1c1c1f; border-color: #27272a; color: #52525b; }
-""")
+"""
 
 # One height for every control in a row: tiles, combo boxes, small buttons.
 ROW_HEIGHT = 28
@@ -156,15 +156,13 @@ def tile(
     if compact or dense:
         # Less side padding: label widths decide how narrow a column can get,
         # and fonts differ between machines by a pixel or two.
-        button.setStyleSheet(TILE_QSS + "QToolButton#tile { padding: 2px 0px; }")
+        theme.style(button, TILE_QSS + "QToolButton#tile { padding: 2px 0px; }")
         button.setIconSize(QSize(16, 16))
         button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
         height = ROW_HEIGHT + 6 if primary else ROW_HEIGHT
         button.setMinimumSize(72 if compact else 96, height)
     else:
-        button.setStyleSheet(
-            TILE_QSS + "QToolButton#tile { padding: 6px 4px 4px 4px; }"
-        )
+        theme.style(button, TILE_QSS + "QToolButton#tile { padding: 6px 4px 4px 4px; }")
         button.setIconSize(QSize(22, 22))
         button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
         button.setMinimumSize(96, 66)
@@ -176,7 +174,7 @@ def chip(text: str, tooltip: str = "") -> QToolButton:
     """A checkable text-only toggle, lit while it is the active mode."""
     button = QToolButton()
     button.setObjectName("tile")
-    button.setStyleSheet(TILE_QSS)
+    theme.style(button, TILE_QSS)
     button.setText(text)
     button.setCheckable(True)
     button.setToolTip(tooltip)
