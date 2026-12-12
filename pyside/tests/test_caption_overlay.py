@@ -55,3 +55,41 @@ def test_caption_overlay_mouse_drag(qtbot):
     # Last emitted anchor should be ~50.0% (300 / 600 * 100)
     final_anchor = emitted_anchors[-1]
     assert 48.0 <= final_anchor <= 52.0
+
+
+def test_the_anchor_badge_is_a_solid_accent_with_text_on_accent(qtbot, qapp):
+    """A yellow accent must not turn the badge's white label unreadable."""
+    from PySide6.QtGui import QColor, QPalette
+
+    from app import theme
+
+    original = QPalette(qapp.palette())
+    palette = QPalette(original)
+    palette.setColor(QPalette.ColorRole.Accent, QColor("#ffc600"))
+    qapp.setPalette(palette)
+    theme.refresh()
+    try:
+        parent = QWidget()
+        parent.resize(400, 300)
+        overlay = CaptionOverlayWidget(parent)
+        qtbot.addWidget(parent)
+        parent.show()
+        overlay.resize(400, 300)
+        overlay.is_dragging = True
+        overlay.anchor_y_pct = 50.0
+        image = overlay.grab().toImage()
+        fill = QColor(theme.token("accent")).rgb()
+        ink = QColor(theme.token("text_on_accent")).rgb()
+        badge = [
+            image.pixel(x, y)
+            for x in range(16, 68)
+            for y in range(130 - 22 + 1, 130 - 22 + 19)
+        ]
+        assert fill in badge, "the badge fill is not the solid accent"
+        assert ink in badge, "the label is not the text-on-accent colour"
+        assert (
+            theme.contrast(theme.token("text_on_accent"), theme.token("accent")) >= 4.5
+        )
+    finally:
+        qapp.setPalette(original)
+        theme.refresh()
