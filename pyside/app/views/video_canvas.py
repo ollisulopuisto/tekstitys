@@ -15,8 +15,15 @@ from PySide6.QtGui import (
 from PySide6.QtMultimedia import QVideoFrame, QVideoSink
 from PySide6.QtWidgets import QWidget
 
+from app import theme
 from app.fonts import init_app_fonts
 from app.models.captions import CaptionSegment, CaptionStyle
+
+
+def _accent(alpha: int) -> QColor:
+    color = QColor(theme.token("accent"))
+    color.setAlpha(alpha)
+    return color
 
 
 @dataclass
@@ -432,7 +439,7 @@ class VideoCanvasWidget(QWidget):
             canvas_rect.height() * (self.anchor_y_pct / 100.0)
         )
         if self.is_dragging:
-            pen = QPen(QColor(99, 102, 241, 230), 1.5, Qt.PenStyle.DashLine)
+            pen = QPen(_accent(230), 1.5, Qt.PenStyle.DashLine)
             painter.setPen(pen)
             painter.drawLine(
                 int(canvas_rect.left()),
@@ -444,7 +451,7 @@ class VideoCanvasWidget(QWidget):
             badge_text = f"{self.anchor_y_pct:.1f}%"
             painter.setFont(self._badge_font)
             painter.setPen(Qt.PenStyle.NoPen)
-            painter.setBrush(QColor(99, 102, 241, 220))
+            painter.setBrush(_accent(220))
             badge_rect = QRectF(
                 canvas_rect.left() + 16,
                 max(canvas_rect.top() + 8, anchor_y - 22),

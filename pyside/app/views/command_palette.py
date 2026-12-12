@@ -153,9 +153,6 @@ BADGE_WIDTH = 34  # fixed, so every row's shortcut hint lines up
 ROW_RADIUS = theme.RADIUS["md"]
 KEYCAP_RADIUS = theme.RADIUS["xs"]
 
-_TEXT = QColor("#f4f4f5")
-_SECONDARY = QColor("#a1a1aa")
-
 
 class _RowDelegate(QStyledItemDelegate):
     """Paints a row like a macOS menu or Spotlight result: a rounded accent
@@ -181,7 +178,7 @@ class _RowDelegate(QStyledItemDelegate):
             font.setBold(True)
             font.setPointSizeF(font.pointSizeF() * 0.85)
             painter.setFont(font)
-            painter.setPen(_SECONDARY)
+            painter.setPen(QColor(theme.token("text_secondary")))
             painter.drawText(
                 rect.adjusted(18, 8, -18, 0),
                 int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter),
@@ -196,7 +193,7 @@ class _RowDelegate(QStyledItemDelegate):
             painter.setPen(Qt.PenStyle.NoPen)
             painter.setBrush(QColor(theme.token("accent_subtle")))
             painter.drawRoundedRect(QRectF(inner), ROW_RADIUS, ROW_RADIUS)
-        quiet = QColor(theme.token("text_secondary") if selected else _SECONDARY)
+        quiet = QColor(theme.token("text_secondary"))
 
         right = inner.right() - 10
         cap = QRectF(right - BADGE_WIDTH + 1, 0, BADGE_WIDTH, 19)
@@ -258,32 +255,32 @@ class _RowDelegate(QStyledItemDelegate):
             Qt.TextElideMode.ElideRight,
             label_rect.width(),
         )
-        painter.setPen(QColor(theme.token("accent_text")) if selected else _TEXT)
+        painter.setPen(QColor(theme.token("accent_text" if selected else "text")))
         painter.drawText(label_rect, int(align), text)
         painter.restore()
 
 
 _STYLE = """
 QFrame#panel {
-    background-color: #1f1f23;
+    background-color: $surface_raised;
     border: 1px solid $border;
     border-radius: $radius_lg;
 }
 QLineEdit {
     background: transparent;
     border: none;
-    color: #f4f4f5;
+    color: $text;
     font-size: 18px;
     padding: 16px 18px;
     selection-background-color: palette(highlight);
 }
-QFrame#rule { background-color: rgba(255, 255, 255, 0.08); border: none; }
+QFrame#rule { background-color: $border_subtle; border: none; }
 QListWidget { background: transparent; border: none; outline: 0; }
 QListWidget::item { border: none; }
-QLabel#empty { color: #a1a1aa; padding: 22px 18px; font-size: 14px; }
+QLabel#empty { color: $text_secondary; padding: 22px 18px; font-size: 14px; }
 QScrollBar:vertical { background: transparent; width: 10px; margin: 6px 2px; }
 QScrollBar::handle:vertical {
-    background: rgba(255, 255, 255, 0.22); border-radius: $radius_xs; min-height: 28px;
+    background: $border; border-radius: $radius_xs; min-height: 28px;
 }
 QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }
 QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: none; }

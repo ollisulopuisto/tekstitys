@@ -10,7 +10,14 @@ from PySide6.QtGui import (
 )
 from PySide6.QtWidgets import QWidget
 
+from app import theme
 from app.models.captions import CaptionSegment
+
+
+def _accent(alpha: int) -> QColor:
+    color = QColor(theme.token("accent"))
+    color.setAlpha(alpha)
+    return color
 
 
 class CaptionOverlayWidget(QWidget):
@@ -90,7 +97,7 @@ class CaptionOverlayWidget(QWidget):
 
         # Draw guideline when dragging or hovering
         if self.is_dragging:
-            pen = QPen(QColor(99, 102, 241, 200), 1.5, Qt.PenStyle.DashLine)
+            pen = QPen(_accent(200), 1.5, Qt.PenStyle.DashLine)
             painter.setPen(pen)
             painter.drawLine(0, anchor_y, w, anchor_y)
 
@@ -99,7 +106,7 @@ class CaptionOverlayWidget(QWidget):
             badge_font = QFont("Helvetica Neue", 10, QFont.Weight.Bold)
             painter.setFont(badge_font)
             painter.setPen(Qt.PenStyle.NoPen)
-            painter.setBrush(QColor(99, 102, 241, 220))
+            painter.setBrush(_accent(220))
             badge_rect = QRectF(16, max(8, anchor_y - 22), 52, 20)
             painter.drawRoundedRect(badge_rect, 4, 4)
 
@@ -134,6 +141,6 @@ class CaptionOverlayWidget(QWidget):
                     text_rect.width(),
                     text_rect.height(),
                 ).adjusted(-8, -6, 8, 6)
-                painter.setPen(QPen(QColor(99, 102, 241, 255), 2))
+                painter.setPen(QPen(_accent(255), 2))
                 painter.setBrush(Qt.BrushStyle.NoBrush)
                 painter.drawRect(selection_rect)

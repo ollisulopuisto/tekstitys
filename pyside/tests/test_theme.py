@@ -141,17 +141,19 @@ def test_the_generated_tokens_match_the_selkea_source():
 
 @pytest.fixture
 def system_scheme(qapp):
-    """Switch the system between light and dark, and put it back."""
-    from PySide6.QtCore import Qt
+    """Make the system light or dark, as Qt reports it through the palette's
+    window colour (the offscreen platform has no colour scheme of its own)."""
+    original = QPalette(qapp.palette())
 
     def set_scheme(name: str) -> None:
-        qapp.styleHints().setColorScheme(
-            Qt.ColorScheme.Light if name == "light" else Qt.ColorScheme.Dark
-        )
+        palette = QPalette(qapp.palette())
+        window = "#f2f2f2" if name == "light" else "#1e1e1e"
+        palette.setColor(QPalette.ColorRole.Window, QColor(window))
+        qapp.setPalette(palette)
         theme.refresh()
 
     yield set_scheme
-    qapp.styleHints().unsetColorScheme()
+    qapp.setPalette(original)
     theme.refresh()
 
 
