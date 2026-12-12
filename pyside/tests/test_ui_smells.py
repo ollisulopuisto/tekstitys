@@ -16,7 +16,7 @@ INDIGO = re.compile(
 def test_delete_empty_uses_a_line_icon_not_an_emoji(qtbot):
     button = MainWindow().caption_panel.btn_delete_empty
     qtbot.addWidget(button)
-    assert button.text() == "Delete Empty"
+    assert button.text().lower() == "delete empty"
     assert not button.icon().isNull()
 
 

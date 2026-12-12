@@ -127,3 +127,54 @@ def test_edit_menu_verbs_reach_the_caption_cell_editor(qtbot):
     assert editor.text() == ""
     _find(window, "paste").trigger()
     assert editor.text() == "hello world"
+
+
+def test_the_menu_bar_follows_the_hig_order(qtbot):
+    window = MainWindow()
+    qtbot.addWidget(window)
+    assert [a.text() for a in window.menuBar().actions()] == [
+        "File",
+        "Edit",
+        "View",
+        "Video",
+        "Captions",
+        "Window",
+        "Help",
+    ]
+
+
+def test_menu_items_are_sentence_case_off_a_mac(qtbot, monkeypatch):
+    from app import labels
+
+    monkeypatch.setattr(labels, "on_mac", lambda: False)
+    window = MainWindow()
+    qtbot.addWidget(window)
+    assert _find(window, "fit_timeline").text() == "Fit timeline"
+    assert _find(window, "undo_project").text() == "Undo project edit"
+
+
+def test_a_macs_english_menu_shows_title_case(qtbot, monkeypatch):
+    from app import labels
+
+    monkeypatch.setattr(labels, "on_mac", lambda: True)
+    window = MainWindow()
+    qtbot.addWidget(window)
+    assert _find(window, "fit_timeline").text() == "Fit Timeline"
+    assert _find(window, "open_video").text() == "Open Video…"
+    assert _find(window, "undo_project").text() == "Undo Project Edit"
+
+
+def test_buttons_follow_the_same_rule(qtbot, monkeypatch):
+    from app import labels
+
+    monkeypatch.setattr(labels, "on_mac", lambda: True)
+    window = MainWindow()
+    qtbot.addWidget(window)
+    panel = window.caption_panel
+    assert panel.btn_fix_orphans.text() == "Fix Orphans"
+    assert panel.btn_delete_empty.text() == "Delete Empty"
+    monkeypatch.setattr(labels, "on_mac", lambda: False)
+    other = MainWindow()
+    qtbot.addWidget(other)
+    assert other.caption_panel.btn_fix_orphans.text() == "Fix orphans"
+    assert other.caption_panel.btn_delete_empty.text() == "Delete empty"
