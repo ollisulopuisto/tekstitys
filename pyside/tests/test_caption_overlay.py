@@ -83,7 +83,7 @@ def test_the_anchor_badge_is_a_solid_accent_with_text_on_accent(qtbot, qapp):
         badge = [
             image.pixel(x, y)
             for x in range(16, 68)
-            for y in range(130 - 22 + 1, 130 - 22 + 19)
+            for y in range(150 - 22 + 1, 150 - 22 + 19)
         ]
         assert fill in badge, "the badge fill is not the solid accent"
         assert ink in badge, "the label is not the text-on-accent colour"
