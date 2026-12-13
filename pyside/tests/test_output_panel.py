@@ -73,7 +73,7 @@ def test_video_menu_opens_the_output_panel(qtbot):
     window = MainWindow()
     qtbot.addWidget(window)
     video = next(a.menu() for a in window.menuBar().actions() if a.text() == "Video")
-    action = next(a for a in video.actions() if a.text() == "Output settings…")
+    action = next(a for a in video.actions() if a.objectName() == "output_settings")
     assert not window.output_panel.isVisible()
     action.trigger()
     assert window.output_panel.isVisible()
