@@ -85,7 +85,7 @@ from app.views.command_palette import CommandPalette, action_rows
 from app.views.settings_dialog import OrukeetSettingsDialog
 from app.services import vision_frames
 from app.views.thumbnail_panel import ThumbnailPanel
-from app.views.tile_buttons import ROW_HEIGHT, chevron_url, chip, dense_tile
+from app.views.tile_buttons import ROW_HEIGHT, chip, dense_tile
 from app.views.flow_layout import FlowLayout
 from app.views.timeline import TimelineScroll, VisualTimelineWidget
 from app.views.video_canvas import SAFE_PLATFORMS
@@ -166,13 +166,13 @@ MAX_LAYER_RENDERS = 3
 def combo_style() -> str:
     """The combo box stylesheet template (apply it with theme.style)."""
     return (
-        "QComboBox { background-color: #27272a; color: #e4e4e7; font-size: 11px; "
-        "font-weight: 500; border: 1px solid #3f3f46; border-radius: $radius_sm; "
+        "QComboBox { background-color: $surface_raised; color: $text; font-size: 11px; "
+        "font-weight: 500; border: 1px solid $border; border-radius: $radius_sm; "
         "padding: 2px 8px; }"
-        "QComboBox:hover { background-color: #3f3f46; border-color: #52525b; }"
+        "QComboBox:hover { background-color: $surface_hover; border-color: $border_strong; }"
         "QComboBox::drop-down { border: none; width: 18px; }"
-        f"QComboBox::down-arrow {{ image: url({chevron_url()}); width: 12px; height: 12px; }}"
-        "QComboBox QAbstractItemView { background-color: #27272a; color: #f4f4f5; "
+        "QComboBox::down-arrow { image: url($chevron_url); width: 12px; height: 12px; }"
+        "QComboBox QAbstractItemView { background-color: $surface_raised; color: $text; "
         "selection-background-color: $accent_subtle; selection-color: $accent_text; }"
     )
 
@@ -650,11 +650,11 @@ class MainWindow(QMainWindow):
             self.progress_bar,
             """
             QProgressBar {
-                background-color: #27272a;
-                border: 1px solid #3f3f46;
+                background-color: $surface_raised;
+                border: 1px solid $border;
                 border-radius: $radius_sm;
                 text-align: center;
-                color: #e4e4e7;
+                color: $text;
                 font-size: 10px;
                 font-weight: 600;
             }
@@ -729,26 +729,26 @@ class MainWindow(QMainWindow):
         theme.style(
             self,
             """
-            QMainWindow { background-color: #0f0f11; color: #f4f4f5; }
-            QDialog, QMessageBox { background-color: #18181b; color: #f4f4f5; }
-            QDialog QLabel, QMessageBox QLabel { color: #f4f4f5; background: transparent; }
-            QDialog QComboBox, QDialog QLineEdit { background-color: #27272a; color: #f4f4f5; border: 1px solid #52525b; padding: 4px; }
-            QDialog QAbstractItemView { background-color: #27272a; color: #f4f4f5; selection-background-color: $accent_subtle; selection-color: $accent_text; }
-            QWidget { color: #f4f4f5; }
-            QGroupBox { font-weight: bold; border: 1px solid #27272a; border-radius: $radius_md; margin-top: 10px; padding-top: 10px; }
-            QGroupBox::title { subcontrol-origin: margin; left: 10px; padding: 0 4px; color: #a1a1aa; }
-            QPushButton { background-color: #27272a; border: 1px solid #3f3f46; border-radius: $radius_sm; padding: 5px 12px; font-weight: 500; }
-            QPushButton:hover { background-color: #3f3f46; }
-            QPushButton:pressed { background-color: #52525b; }
-            QPushButton:disabled { background-color: #18181b; color: #52525b; border-color: #27272a; }
-            QSlider::groove:horizontal { height: 6px; background: #27272a; border-radius: $radius_xs; }
+            QMainWindow { background-color: $surface_app; color: $text; }
+            QDialog, QMessageBox { background-color: $surface_panel; color: $text; }
+            QDialog QLabel, QMessageBox QLabel { color: $text; background: transparent; }
+            QDialog QComboBox, QDialog QLineEdit { background-color: $surface_raised; color: $text; border: 1px solid $border_strong; padding: 4px; }
+            QDialog QAbstractItemView { background-color: $surface_raised; color: $text; selection-background-color: $accent_subtle; selection-color: $accent_text; }
+            QWidget { color: $text; }
+            QGroupBox { font-weight: bold; border: 1px solid $border_subtle; border-radius: $radius_md; margin-top: 10px; padding-top: 10px; }
+            QGroupBox::title { subcontrol-origin: margin; left: 10px; padding: 0 4px; color: $text_secondary; }
+            QPushButton { background-color: $surface_raised; border: 1px solid $border; border-radius: $radius_sm; padding: 5px 12px; font-weight: 500; }
+            QPushButton:hover { background-color: $surface_hover; }
+            QPushButton:pressed { background-color: $surface_active; }
+            QPushButton:disabled { background-color: $surface_panel; color: $text_disabled; border-color: $border_subtle; }
+            QSlider::groove:horizontal { height: 6px; background: $surface_raised; border-radius: $radius_xs; }
             QSlider::sub-page:horizontal { background: $accent; border-radius: $radius_xs; }
             QSlider::handle:horizontal { background: #ffffff; width: 14px; margin: -4px 0; border-radius: $radius_pill; }
-            QStatusBar { background-color: #18181b; border-top: 1px solid #27272a; color: #a1a1aa; }
-            QSplitter::handle { background-color: #27272a; }
-            QTabBar::tab { background: #18181b; color: #a1a1aa; padding: 7px 10px; border-top-left-radius: $radius_md; border-top-right-radius: $radius_md; font-weight: 600; margin-right: 2px; }
+            QStatusBar { background-color: $surface_panel; border-top: 1px solid $border_subtle; color: $text_secondary; }
+            QSplitter::handle { background-color: $surface_raised; }
+            QTabBar::tab { background: $surface_panel; color: $text_secondary; padding: 7px 10px; border-top-left-radius: $radius_md; border-top-right-radius: $radius_md; font-weight: 600; margin-right: 2px; }
             QTabBar::tab:selected { background: $accent_subtle; color: $accent_text; }
-            QTabBar::tab:hover:!selected { background: #27272a; color: #e4e4e7; }
+            QTabBar::tab:hover:!selected { background: $surface_raised; color: $text; }
             """,
         )
 
@@ -1921,9 +1921,9 @@ class MainWindow(QMainWindow):
         bar = self.menuBar()
         theme.style(
             bar,
-            "QMenuBar { background-color: #18181b; color: #f4f4f5; } "
-            "QMenuBar::item:selected { background-color: #27272a; } "
-            "QMenu { background-color: #27272a; color: #f4f4f5; } "
+            "QMenuBar { background-color: $surface_panel; color: $text; } "
+            "QMenuBar::item:selected { background-color: $surface_raised; } "
+            "QMenu { background-color: $surface_raised; color: $text; } "
             "QMenu::item:selected { background-color: $accent_subtle; color: $accent_text; }",
         )
 

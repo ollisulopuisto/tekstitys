@@ -13,7 +13,7 @@ from PySide6.QtWidgets import (
 
 from app import theme
 from app.views.caption_panel import format_timestamp
-from app.views.tile_buttons import SMALL_QSS, icon
+from app.views.tile_buttons import SMALL_QSS, set_icon
 from app.views.video_canvas import VideoCanvasWidget
 
 
@@ -68,11 +68,11 @@ class Scrubber(QWidget):
         centre = self.height() / 2
         x = self._x_for(self._value)
         painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(QColor("#3f3f46"))
+        painter.setBrush(QColor(theme.token("border")))
         painter.drawRoundedRect(QRectF(0, centre - 2, self.width(), 4), 2, 2)
         painter.setBrush(QColor(theme.token("accent")))
         painter.drawRoundedRect(QRectF(0, centre - 2, x, 4), 2, 2)
-        painter.setBrush(QColor("#ffffff"))
+        painter.setBrush(QColor(theme.token("text")))
         painter.drawEllipse(QPointF(x, centre), 6, 6)
         painter.end()
 
@@ -154,7 +154,7 @@ class VideoPlayerWidget(QWidget):
 
         # Play/Pause button
         self.play_btn = QPushButton("Play")
-        self.play_btn.setIcon(icon("play"))
+        set_icon(self.play_btn, "play")
         self.play_btn.setIconSize(QSize(12, 12))
         self.play_btn.setFixedWidth(74)
         self.play_btn.clicked.connect(self.toggle_play_pause)
@@ -162,7 +162,7 @@ class VideoPlayerWidget(QWidget):
 
         # Stop: back to the start of the trim, to check where playback begins
         self.stop_btn = QPushButton("Stop")
-        self.stop_btn.setIcon(icon("stop"))
+        set_icon(self.stop_btn, "stop")
         self.stop_btn.setIconSize(QSize(12, 12))
         self.stop_btn.setFixedWidth(68)
         self.stop_btn.setToolTip("Stop and go back to the start of the trim")
@@ -218,7 +218,7 @@ class VideoPlayerWidget(QWidget):
 
         # Seek latency indicator
         self.latency_lbl = QLabel("Seek: -- ms")
-        self.latency_lbl.setStyleSheet("color: #888888; font-size: 11px;")
+        theme.style(self.latency_lbl, "color: $text_tertiary; font-size: 11px;")
         seek_row.addWidget(self.latency_lbl)
 
         controls_layout.addLayout(buttons_row)
@@ -334,10 +334,10 @@ class VideoPlayerWidget(QWidget):
     def _show_playing(self, playing: bool) -> None:
         if playing:
             self.play_btn.setText("Pause")
-            self.play_btn.setIcon(icon("pause"))
+            set_icon(self.play_btn, "pause")
         else:
             self.play_btn.setText("Play")
-            self.play_btn.setIcon(icon("play"))
+            set_icon(self.play_btn, "play")
 
     def toggle_play_pause(self) -> None:
         if self.media_player.playbackState() == QMediaPlayer.PlaybackState.PlayingState:

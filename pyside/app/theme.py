@@ -14,16 +14,18 @@ import weakref
 from string import Template
 
 import shiboken6
-from PySide6.QtCore import QEvent, QObject, Signal
+from PySide6.QtCore import QEvent, QObject, Qt, Signal
 from PySide6.QtGui import QColor, QGuiApplication, QPalette
 
 from app.selkea_tokens import COLORS, RADIUS
 
 FALLBACK_ACCENT = "#3dc9b3"  # Selkeä's teal, for a platform with no accent
-SCHEME = "dark"
 SUBTLE_OPACITY = 0.22  # the accent over the surface, for selected rows
 
 __all__ = [
+    "COLORS",
+    "scheme",
+    "system_scheme",
     "FALLBACK_ACCENT",
     "RADIUS",
     "build",
@@ -77,13 +79,20 @@ def resolve_accent(color: QColor | None) -> str:
     return color.name()
 
 
-def _on_accent(fills: list[str], dark_text: str) -> str:
-    """Text for a solid accent fill: the platform's light or dark ink,
-    whichever reads on every state of the fill."""
+def _on_accent(accent: str, dark_text: str) -> str:
+    """Text for a solid accent fill: white, the platform's dark ink or black,
+    whichever reads best on the fill."""
     for candidate in ("#ffffff", dark_text, "#000000"):
-        if all(contrast(candidate, fill) >= 4.5 for fill in fills):
+        if contrast(candidate, accent) >= 4.5:
             return candidate
-    return max(("#ffffff", "#000000"), key=lambda c: min(contrast(c, f) for f in fills))
+    return max(("#ffffff", "#000000"), key=lambda c: contrast(c, accent))
+
+
+def _state(accent: str, ink: str, amount: float) -> str:
+    """A hover or pressed fill: the accent moved away from the ink, so the ink
+    keeps reading on it (lighter under black text, darker under white)."""
+    away = "#ffffff" if _luminance(ink) < 0.5 else "#000000"
+    return mix(accent, away, amount)
 
 
 def _accent_text(accent: str, surfaces: list[str], toward: str) -> str:
@@ -98,14 +107,13 @@ def _accent_text(accent: str, surfaces: list[str], toward: str) -> str:
 def build(scheme: str, accent: str) -> dict[str, str]:
     """Every token for `scheme`, with the accent family derived from `accent`."""
     tokens = dict(COLORS[scheme])
-    dark = scheme == "dark"
     panel = tokens["surface_panel"]
     subtle = mix(panel, accent, SUBTLE_OPACITY)
-    hover = mix(accent, "#ffffff" if dark else "#000000", 0.14)
-    deep = mix(accent, "#000000", 0.2)
+    on_accent = _on_accent(accent, COLORS["dark"]["text_on_accent"])
+    hover = _state(accent, on_accent, 0.12)
+    deep = _state(accent, on_accent, 0.2)
     ink = tokens["text"]
     text = _accent_text(accent, [subtle, panel], ink)
-    dark_ink = COLORS["dark"]["text_on_accent"]
     tokens.update(
         accent=accent,
         accent_hover=hover,
@@ -113,7 +121,7 @@ def build(scheme: str, accent: str) -> dict[str, str]:
         accent_subtle=subtle,
         accent_text=text,
         focus_ring=text,
-        text_on_accent=_on_accent([accent, hover, deep], dark_ink),
+        text_on_accent=on_accent,
     )
     return tokens
 
@@ -123,8 +131,16 @@ class _Signals(QObject):
 
 
 signals = _Signals()
-_tokens: dict[str, str] = build(SCHEME, FALLBACK_ACCENT)
+_scheme = "dark"  # until the application exists and can say
+_tokens: dict[str, str] = build(_scheme, FALLBACK_ACCENT)
 _styled: "weakref.WeakKeyDictionary" = weakref.WeakKeyDictionary()
+# Tokens that are computed, not looked up: name -> function returning a string.
+dynamic: dict = {}
+
+
+def scheme() -> str:
+    """The scheme in use now: "dark" or "light"."""
+    return _scheme
 
 
 def px(name: str) -> str:
@@ -145,6 +161,7 @@ def qss(template: str) -> str:
     values = dict(_tokens)
     values.update({f"radius_{k}": f"{v}px" for k, v in RADIUS.items()})
     values["radius_pill"] = "999px"
+    values.update({name: fn() for name, fn in dynamic.items()})
     return Template(template).safe_substitute(values)
 
 
@@ -161,13 +178,30 @@ def _system_accent() -> QColor | None:
     return app.palette().color(QPalette.ColorRole.Accent)
 
 
+def system_scheme() -> str:
+    """ "light" or "dark" as the system has it; the window colour decides when
+    the platform does not say."""
+    app = QGuiApplication.instance()
+    if app is None:
+        return "dark"
+    named = app.styleHints().colorScheme()
+    if named == Qt.ColorScheme.Light:
+        return "light"
+    if named == Qt.ColorScheme.Dark:
+        return "dark"
+    window = app.palette().color(QPalette.ColorRole.Window)
+    return "light" if window.lightness() > 127 else "dark"
+
+
 def refresh() -> bool:
-    """Read the system's accent again; restyle everything if it changed."""
-    global _tokens
-    new = build(SCHEME, resolve_accent(_system_accent()))
-    if new == _tokens:
+    """Read the system's scheme and accent again; restyle everything if either
+    changed."""
+    global _tokens, _scheme
+    new_scheme = system_scheme()
+    new = build(new_scheme, resolve_accent(_system_accent()))
+    if new == _tokens and new_scheme == _scheme:
         return False
-    _tokens = new
+    _tokens, _scheme = new, new_scheme
     for widget, template in list(_styled.items()):
         if shiboken6.isValid(widget):  # a widget can die before its wrapper
             widget.setStyleSheet(qss(template))
@@ -192,3 +226,4 @@ def install(app) -> None:
     if _watcher is None:
         _watcher = _Watcher(app)
         app.installEventFilter(_watcher)
+        app.styleHints().colorSchemeChanged.connect(lambda *_: refresh())

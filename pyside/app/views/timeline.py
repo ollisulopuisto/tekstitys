@@ -15,6 +15,7 @@ from PySide6.QtGui import (
 )
 from PySide6.QtWidgets import QFrame, QScrollArea, QWidget
 
+from app import theme
 from app.models.captions import (
     MIN_SEGMENT_MS,
     CaptionSegment,
@@ -48,21 +49,37 @@ _MAX_CACHE_PX = 16384
 # Fonts, colours and pens, made once. A QFont made before the QApplication
 # exists measures differently, so the fonts wait for the first widget.
 _fonts: tuple[QFont, QFont] | None = None
-_BG = QColor(24, 24, 27)
-_RULER_BG = QColor(18, 18, 20)
-_RULER_LINE = QColor(63, 63, 70)
-_RULER_TEXT = QColor(161, 161, 170)
-_CUE_BG = QColor(39, 39, 42, 220)
-_CUE_BG_SELECTED = QColor(49, 46, 129, 220)
-_CUE_BORDER = QPen(QColor(82, 82, 91), 1.0)
-_CUE_BORDER_SELECTED = QPen(QColor(129, 140, 248), 1.5)
-_CUE_TEXT = QColor(228, 228, 231)
-_CUE_TEXT_SELECTED = QColor(255, 255, 255)
+
+
+def _alpha(color: str, alpha: int) -> QColor:
+    out = QColor(color)
+    out.setAlpha(alpha)
+    return out
+
+
+class _Colors:
+    """The timeline's colours, read from the theme each time they are painted."""
+
+    bg = property(lambda self: QColor(theme.token("surface_panel")))
+    ruler_bg = property(lambda self: QColor(theme.token("surface_app")))
+    ruler_line = property(lambda self: QColor(theme.token("border")))
+    ruler_text = property(lambda self: QColor(theme.token("text_secondary")))
+    cue_bg = property(lambda self: _alpha(theme.token("surface_raised"), 220))
+    cue_bg_selected = property(lambda self: _alpha(theme.token("accent_subtle"), 235))
+    cue_border = property(lambda self: QPen(QColor(theme.token("border_strong")), 1.0))
+    cue_border_selected = property(
+        lambda self: QPen(QColor(theme.token("accent_text")), 1.5)
+    )
+    cue_text = property(lambda self: QColor(theme.token("text")))
+    cue_text_selected = property(lambda self: QColor(theme.token("accent_text")))
+    trim_handle = property(lambda self: QColor(theme.token("accent")))
+    trim_pen = property(lambda self: QPen(QColor(theme.token("accent")), 3))
+    needle = property(lambda self: QColor(theme.token("danger")))  # the playhead
+    needle_pen = property(lambda self: QPen(QColor(theme.token("danger")), 2))
+
+
+_C = _Colors()
 _TRIM_DIM = QColor(0, 0, 0, 105)
-_TRIM_HANDLE = QColor(96, 165, 250)
-_TRIM_PEN = QPen(_TRIM_HANDLE, 3)
-_NEEDLE = QColor(239, 68, 68)  # Red playhead
-_NEEDLE_PEN = QPen(_NEEDLE, 2)
 _CUE_TEXT_FLAGS = Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
 
 
@@ -102,6 +119,7 @@ class VisualTimelineWidget(QWidget):
         super().__init__(parent)
         self.setFixedHeight(84)
         self.setMouseTracking(True)
+        theme.signals.changed.connect(self.update)
 
         self.duration_ms: int = 0
         self.current_position_ms: int = 0
@@ -612,7 +630,7 @@ class VisualTimelineWidget(QWidget):
             self._invalidate_static()
             self._paint_static(painter, event.rect())
         else:
-            key = self._static_key(rect)
+            key = (self._static_key(rect), theme.scheme(), theme.token("accent"))
             if self._static_cache is None or key != self._cached_key:
                 self._static_cache = self._render_static(rect)
                 self._cached_key = key
@@ -625,10 +643,10 @@ class VisualTimelineWidget(QWidget):
             end_x = self._ms_to_x(self.trim_end_ms)
             painter.fillRect(QRectF(0, 0, start_x, h), _TRIM_DIM)
             painter.fillRect(QRectF(end_x, 0, max(0.0, w - end_x), h), _TRIM_DIM)
-            painter.setPen(_TRIM_PEN)
+            painter.setPen(_C.trim_pen)
             painter.drawLine(int(start_x), 0, int(start_x), h)
             painter.drawLine(int(end_x), 0, int(end_x), h)
-            painter.setBrush(_TRIM_HANDLE)
+            painter.setBrush(_C.trim_handle)
             painter.setPen(Qt.PenStyle.NoPen)
             for handle_x in (start_x, end_x):
                 painter.drawRoundedRect(QRectF(handle_x - 4, 14, 8, h - 20), 3, 3)
@@ -638,7 +656,7 @@ class VisualTimelineWidget(QWidget):
             needle_x = int(self._ms_to_x(self.current_position_ms))
 
             # Vertical needle line
-            painter.setPen(_NEEDLE_PEN)
+            painter.setPen(_C.needle_pen)
             painter.drawLine(needle_x, 0, needle_x, h)
 
             # Triangular scrubber head at the top
@@ -649,7 +667,7 @@ class VisualTimelineWidget(QWidget):
                     QPoint(needle_x, 10),
                 ]
             )
-            painter.setBrush(_NEEDLE)
+            painter.setBrush(_C.needle)
             painter.setPen(Qt.PenStyle.NoPen)
             painter.drawPolygon(triangle)
 
@@ -678,17 +696,17 @@ class VisualTimelineWidget(QWidget):
         clip_right = clip.right() + 1
 
         # Background
-        painter.fillRect(0, 0, w, h, _BG)
+        painter.fillRect(0, 0, w, h, _C.bg)
 
         # Ruler section (top 20px)
-        painter.fillRect(0, 0, w, _RULER_H, _RULER_BG)
-        painter.setPen(_RULER_LINE)
+        painter.fillRect(0, 0, w, _RULER_H, _C.ruler_bg)
+        painter.setPen(_C.ruler_line)
         painter.drawLine(0, _RULER_H, w, _RULER_H)
 
         # Draw time ruler tick marks
         if self.duration_ms > 0:
             painter.setFont(ruler_font)
-            painter.setPen(_RULER_TEXT)
+            painter.setPen(_C.ruler_text)
 
             # Intervals: 1s ticks, 5s labels if duration < 60s, else 10s
             step_sec = self._tick_step_sec()
@@ -756,8 +774,8 @@ class VisualTimelineWidget(QWidget):
         path.addRoundedRect(block_rect, 4, 4)
 
         is_selected = seg == self.selected_segment
-        painter.fillPath(path, _CUE_BG_SELECTED if is_selected else _CUE_BG)
-        painter.setPen(_CUE_BORDER_SELECTED if is_selected else _CUE_BORDER)
+        painter.fillPath(path, _C.cue_bg_selected if is_selected else _C.cue_bg)
+        painter.setPen(_C.cue_border_selected if is_selected else _C.cue_border)
         painter.drawPath(path)
 
         # Draw text inside block with clipping/elision
@@ -766,7 +784,7 @@ class VisualTimelineWidget(QWidget):
             elided = metrics.elidedText(
                 text, Qt.TextElideMode.ElideRight, int(seg_w - 8)
             )
-            painter.setPen(_CUE_TEXT_SELECTED if is_selected else _CUE_TEXT)
+            painter.setPen(_C.cue_text_selected if is_selected else _C.cue_text)
             text_rect = QRectF(x_start + 4, track_y + (track_h - 16) / 2, seg_w - 8, 16)
             painter.drawText(text_rect, _CUE_TEXT_FLAGS, elided)
 

@@ -6,10 +6,12 @@ fades back into the panel.
 """
 
 import hashlib
+import weakref
 import tempfile
 from functools import lru_cache, partial
 from pathlib import Path
 
+import shiboken6
 from PySide6.QtCore import QByteArray, QSize, Qt
 from PySide6.QtGui import QIcon, QPainter, QPixmap
 from PySide6.QtSvg import QSvgRenderer
@@ -19,9 +21,6 @@ from app import labels
 
 from app import theme
 
-NORMAL = "#e4e4e7"
-ACTIVE = "#ffffff"
-DISABLED = "#52525b"
 
 # 24×24 outline icons, stroked in the colour given to _svg().
 _ICONS = {
@@ -72,43 +71,70 @@ def _render(markup: str, color: str, size: int = 24) -> QPixmap:
 
 
 @lru_cache(maxsize=None)
-def icon(name: str) -> QIcon:
-    """The named icon in its normal, active and disabled colours."""
+def _icon(name: str, normal: str, disabled: str) -> QIcon:
     markup = _ICONS[name]
     out = QIcon()
-    active = _render(markup, ACTIVE)
-    out.addPixmap(_render(markup, NORMAL), QIcon.Mode.Normal)
-    out.addPixmap(active, QIcon.Mode.Active)
-    out.addPixmap(active, QIcon.Mode.Selected)
-    out.addPixmap(_render(markup, DISABLED), QIcon.Mode.Disabled)
+    shown = _render(markup, normal)
+    out.addPixmap(shown, QIcon.Mode.Normal)
+    out.addPixmap(shown, QIcon.Mode.Active)
+    out.addPixmap(shown, QIcon.Mode.Selected)
+    out.addPixmap(_render(markup, disabled), QIcon.Mode.Disabled)
     return out
 
 
+def icon(name: str) -> QIcon:
+    """The named icon in the theme's text and disabled colours."""
+    return _icon(name, theme.token("text"), theme.token("text_disabled"))
+
+
+_icons: "weakref.WeakKeyDictionary" = weakref.WeakKeyDictionary()
+
+
+def set_icon(button, name: str) -> None:
+    """Give `button` the named icon, redrawn whenever the theme changes."""
+    _icons[button] = name
+    button.setIcon(icon(name))
+
+
+def _redraw_icons() -> None:
+    for button, name in list(_icons.items()):
+        if shiboken6.isValid(button):
+            button.setIcon(icon(name))
+
+
+theme.signals.changed.connect(_redraw_icons)
+
+
 @lru_cache(maxsize=None)
-def chevron_url() -> str:
+def _chevron_file(color: str) -> str:
     """A drop-down arrow file for style sheets, which can only point at files.
 
     The file is named after its markup, so one left by an earlier run is
     reused as is and a changed arrow gets a file of its own.
     """
-    svg = _svg(_ICONS["chevron"], "#a1a1aa")
+    svg = _svg(_ICONS["chevron"], color)
     digest = hashlib.sha1(svg).hexdigest()[:12]
     path = Path(tempfile.gettempdir()) / f"pycapslap_chevron_{digest}.png"
     if not path.is_file():
-        _render(_ICONS["chevron"], "#a1a1aa", 16).save(str(path))
+        _render(_ICONS["chevron"], color, 16).save(str(path))
     return path.as_posix()
+
+
+def chevron_url() -> str:
+    """The drop-down arrow in the theme's secondary text colour."""
+    return _chevron_file(theme.token("text_secondary"))
 
 
 TILE_QSS = """
 QToolButton#tile {
-    background-color: #27272a; border: 1px solid #3f3f46; border-radius: $radius_md;
-    color: #e4e4e7; font-size: 11px; font-weight: 500; padding: 3px 4px;
+    background-color: $surface_raised; border: 1px solid $border; border-radius: $radius_md;
+    color: $text; font-size: 11px; font-weight: 500; padding: 3px 4px;
 }
-QToolButton#tile:hover { background-color: #3f3f46; border-color: #52525b; color: #ffffff; }
-QToolButton#tile:pressed { background-color: #18181b; border-color: #3f3f46; }
+QToolButton#tile:hover { background-color: $surface_hover; border-color: $border_strong; color: $text; }
+QToolButton#tile:pressed { background-color: $surface_panel; border-color: $border; }
 QToolButton#tile:checked { background-color: $accent_subtle; border-color: $accent; color: $accent_text; }
 QToolButton#tile:checked:hover { border-color: $accent_hover; }
-QToolButton#tile:disabled { background-color: #1c1c1f; border-color: #27272a; color: #52525b; }
+QToolButton#tile:disabled { background-color: $surface_panel; border-color: $border_subtle; color: $text_disabled; }
 QToolButton#tile:focus { border-color: $focus_ring; }
 QToolButton[popupMode="2"] { padding-right: 14px; }
 QToolButton::menu-indicator { subcontrol-origin: padding; subcontrol-position: right center; right: 4px; width: 8px; }
@@ -118,17 +144,17 @@ QToolButton#primary {
 }
 QToolButton#primary:hover { background-color: $accent_hover; border-color: $accent_hover; }
 QToolButton#primary:pressed { background-color: $accent_deep; border-color: $accent; }
-QToolButton#primary:disabled { background-color: #1c1c1f; border-color: #27272a; color: #52525b; }
+QToolButton#primary:disabled { background-color: $surface_panel; border-color: $border_subtle; color: $text_disabled; }
 """
 
 # Plain QPushButtons in the panels: the same quiet look as a tile, one size down.
 SMALL_QSS = """
-QPushButton { background-color: #27272a; border: 1px solid #3f3f46; border-radius: $radius_sm;
-    color: #e4e4e7; font-size: 11px; padding: 2px 8px; }
-QPushButton:hover { background-color: #3f3f46; border-color: #52525b; color: #ffffff; }
-QPushButton:pressed { background-color: #18181b; }
+QPushButton { background-color: $surface_raised; border: 1px solid $border; border-radius: $radius_sm;
+    color: $text; font-size: 11px; padding: 2px 8px; }
+QPushButton:hover { background-color: $surface_hover; border-color: $border_strong; color: $text; }
+QPushButton:pressed { background-color: $surface_panel; }
 QPushButton:checked { background-color: $accent_subtle; border-color: $accent; color: $accent_text; }
-QPushButton:disabled { background-color: #1c1c1f; border-color: #27272a; color: #52525b; }
+QPushButton:disabled { background-color: $surface_panel; border-color: $border_subtle; color: $text_disabled; }
 """
 
 # One height for every control in a row: tiles, combo boxes, small buttons.
@@ -152,7 +178,7 @@ def tile(
     button = QToolButton()
     button.setObjectName("primary" if primary else "tile")
     button.setText(labels.label(text))
-    button.setIcon(icon(icon_name))
+    set_icon(button, icon_name)
     button.setToolTip(tooltip)
     # One style sheet per button: each one set is parsed and applied again.
     if compact or dense:
@@ -187,3 +213,6 @@ def chip(text: str, tooltip: str = "") -> QToolButton:
 
 # The top bar's tiles: same look as tile(), at the short height.
 dense_tile = partial(tile, dense=True)
+
+
+theme.dynamic["chevron_url"] = chevron_url

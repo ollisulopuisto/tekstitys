@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (
 )
 
 from app import labels
+from app import theme
 from app.services.broll import net
 from app.services.broll.picks import Picks
 
@@ -92,7 +93,7 @@ class BrollDialog(QDialog):
             self.transition_combo.addItem(label, value)
         self.transition_combo.setToolTip("How each picture arrives, for the whole reel")
         hint = QLabel("Ctrl-click a second picture to stack two.")
-        hint.setStyleSheet("color: #a1a1aa;")
+        theme.style(hint, "color: $text_secondary;")
         self.build_btn = QPushButton(labels.label("Build reel"))
         self.build_btn.clicked.connect(self.accept)
         cancel = QPushButton("Cancel")

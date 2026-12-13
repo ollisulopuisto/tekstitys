@@ -16,6 +16,10 @@ and this project adheres to [Calendar Versioning](https://calver.org/) (`vYY.MM.
   palette panel and its shadow match, and tooltips write the key in parentheses,
   `Save captions (Cmd+S)`. The tokens are generated from Selkeä's `tokens.json`
   (`scripts/gen_selkea_tokens.py`).
+- The app has a light and a dark look and follows the system's, switching while
+  it runs. Every surface, border and text colour comes from Selkeä's tokens
+  (the old hand-picked greys are gone), including the timeline, the icons, the
+  drop-down arrows and the command palette.
 - Every command has a one-sentence hint: it is the second line of the tooltip
   (`Save project (Cmd+S)`), the second line of its row in the command palette,
   and the palette searches it too. Names are stored in sentence case; on a Mac

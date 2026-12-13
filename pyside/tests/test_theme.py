@@ -137,3 +137,87 @@ def test_the_generated_tokens_match_the_selkea_source():
         sys.path.pop(0)
     generated = gen_selkea_tokens.generate(ROOT / "pyside" / "selkea" / "tokens.json")
     assert (APP / "selkea_tokens.py").read_text() == generated
+
+
+@pytest.fixture
+def system_scheme(qapp):
+    """Make the system light or dark, as Qt reports it through the palette's
+    window colour (the offscreen platform has no colour scheme of its own)."""
+    original = QPalette(qapp.palette())
+
+    def set_scheme(name: str) -> None:
+        palette = QPalette(qapp.palette())
+        window = "#f2f2f2" if name == "light" else "#1e1e1e"
+        palette.setColor(QPalette.ColorRole.Window, QColor(window))
+        qapp.setPalette(palette)
+        theme.refresh()
+
+    yield set_scheme
+    qapp.setPalette(original)
+    theme.refresh()
+
+
+@pytest.mark.parametrize("scheme", ["dark", "light"])
+@pytest.mark.parametrize("name", MAC_ACCENTS)
+def test_accent_colours_pass_contrast_in_both_schemes(scheme, name):
+    tokens = theme.build(scheme, MAC_ACCENTS[name])
+    assert theme.contrast(tokens["text_on_accent"], tokens["accent"]) >= 4.5
+    assert theme.contrast(tokens["accent_text"], tokens["accent_subtle"]) >= 4.5
+    assert theme.contrast(tokens["accent_text"], tokens["surface_panel"]) >= 4.5
+    assert theme.contrast(tokens["text"], tokens["accent_subtle"]) >= 4.5
+
+
+def test_the_scheme_follows_the_system(system_scheme):
+    system_scheme("light")
+    assert theme.scheme() == "light"
+    assert theme.token("surface_panel") == theme.COLORS["light"]["surface_panel"]
+    system_scheme("dark")
+    assert theme.scheme() == "dark"
+    assert theme.token("surface_panel") == theme.COLORS["dark"]["surface_panel"]
+
+
+def test_styled_widgets_are_restyled_when_the_scheme_changes(system_scheme, qtbot):
+    button = QPushButton()
+    qtbot.addWidget(button)
+    system_scheme("dark")
+    theme.style(button, "QPushButton { background: $surface_panel; }")
+    dark = button.styleSheet()
+    system_scheme("light")
+    assert button.styleSheet() != dark
+    assert theme.COLORS["light"]["surface_panel"] in button.styleSheet()
+
+
+def test_a_scheme_change_is_announced_once(system_scheme, qtbot):
+    system_scheme("dark")
+    with qtbot.waitSignal(theme.signals.changed, timeout=1000):
+        system_scheme("light")
+
+
+def test_the_main_window_follows_the_scheme(system_scheme, qtbot):
+    system_scheme("light")
+    window = MainWindow()
+    qtbot.addWidget(window)
+    light = theme.COLORS["light"]
+    assert light["surface_app"] in window.styleSheet()
+    system_scheme("dark")
+    assert theme.COLORS["dark"]["surface_app"] in window.styleSheet()
+    assert light["surface_app"] not in window.styleSheet()
+
+
+# The neutrals the app used before Selkeä's tokens, plus two stray greys.
+OLD_NEUTRALS = re.compile(
+    r"#(?:0f0f11|18181b|1c1c1f|1f1f23|27272a|3f3f46|52525b|71717a|a1a1aa|"
+    r"e4e4e7|f4f4f5|888888)\b",
+    re.IGNORECASE,
+)
+
+
+def test_chrome_colours_are_tokens_not_literals():
+    offenders = [
+        f"{path.relative_to(APP)}:{n}"
+        for path in APP.rglob("*.py")
+        if path.name not in {"selkea_tokens.py", "captions.py"}
+        for n, line in enumerate(path.read_text().splitlines(), 1)
+        if OLD_NEUTRALS.search(line)
+    ]
+    assert not offenders, offenders

@@ -49,7 +49,7 @@ from app.services.preset_manager import PresetManager
 from app.services.proofreading import Cue
 from app.services.proofreading_worker import Proofreader
 from app import theme
-from app.views.tile_buttons import SMALL_QSS, icon, tile
+from app.views.tile_buttons import SMALL_QSS, set_icon, tile
 from app.views.wrapped_text import WrappedText
 
 SPELL_ERROR_COLOR = "#f87171"
@@ -234,10 +234,11 @@ class CaptionPanelWidget(QWidget):
         # selected, and how many proofreading hits the transcript has.
         self.strip_label = QLabel()
         self.strip_label.setTextFormat(Qt.TextFormat.RichText)
-        self.strip_label.setStyleSheet(
-            theme.qss(
-                "background-color: #18181b; border-radius: $radius_md; padding: 5px 8px;"
-            )
+        theme.style(
+            self.strip_label,
+            (
+                "background-color: $surface_panel; border-radius: $radius_md; padding: 5px 8px;"
+            ),
         )
 
         layout.addWidget(self.tab_bar)
@@ -409,19 +410,19 @@ class CaptionPanelWidget(QWidget):
             self.cue_table,
             """
             QTableWidget {
-                background-color: #18181b;
-                gridline-color: #27272a;
-                border: 1px solid #27272a;
+                background-color: $surface_panel;
+                gridline-color: $border_subtle;
+                border: 1px solid $border_subtle;
                 border-radius: $radius_sm;
-                color: #f4f4f5;
+                color: $text;
             }
             QTableWidget::item:selected {
                 background-color: $accent_subtle;
                 color: $accent_text;
             }
             QHeaderView::section {
-                background-color: #27272a;
-                color: #a1a1aa;
+                background-color: $surface_raised;
+                color: $text_secondary;
                 padding: 4px;
                 border: none;
                 font-size: 11px;
@@ -447,7 +448,7 @@ class CaptionPanelWidget(QWidget):
         row_shift = QGridLayout()
         row_shift.setSpacing(4)
         lbl_shift = QLabel("Adjust words:")
-        lbl_shift.setStyleSheet("font-size: 11px; color: #a1a1aa;")
+        theme.style(lbl_shift, "font-size: 11px; color: $text_secondary;")
         row_shift.addWidget(lbl_shift, 0, 0, 1, 3)
 
         self.btn_mark_start = QPushButton("In")
@@ -483,7 +484,7 @@ class CaptionPanelWidget(QWidget):
         row_shift.addWidget(self.btn_shift_next, 2, 1, 1, 2)
 
         self.btn_delete_empty = QPushButton(labels.label("Delete empty"))
-        self.btn_delete_empty.setIcon(icon("trash"))
+        set_icon(self.btn_delete_empty, "trash")
         self.btn_delete_empty.setToolTip(
             "Delete the selected caption slot once all its words have been "
             "shifted away and it is empty"
@@ -505,8 +506,9 @@ class CaptionPanelWidget(QWidget):
 
         # Compact Position controls
         pos_container = QWidget()
-        pos_container.setStyleSheet(
-            theme.qss("background-color: #27272a; border-radius: $radius_md;")
+        theme.style(
+            pos_container,
+            ("background-color: $surface_raised; border-radius: $radius_md;"),
         )
         pos_layout = QVBoxLayout(pos_container)
         pos_layout.setContentsMargins(8, 6, 8, 6)
@@ -515,7 +517,9 @@ class CaptionPanelWidget(QWidget):
         pos_header = QGridLayout()
         pos_header.setSpacing(6)
         pos_lbl = QLabel("Position:")
-        pos_lbl.setStyleSheet("font-weight: 600; font-size: 11px; color: #a1a1aa;")
+        theme.style(
+            pos_lbl, "font-weight: 600; font-size: 11px; color: $text_secondary;"
+        )
         pos_header.addWidget(pos_lbl, 0, 0)
 
         btn_style = SMALL_QSS
@@ -575,18 +579,20 @@ class CaptionPanelWidget(QWidget):
         safe_row = QHBoxLayout()
         safe_row.setSpacing(6)
         safe_lbl = QLabel("Safe Zones:")
-        safe_lbl.setStyleSheet("font-size: 11px; font-weight: 600; color: #a1a1aa;")
+        theme.style(
+            safe_lbl, "font-size: 11px; font-weight: 600; color: $text_secondary;"
+        )
         safe_row.addWidget(safe_lbl)
 
-        btn_safe_base = theme.qss(
+        btn_safe_base = (
             "QPushButton { font-size: 11px; padding: 2px 8px; border-radius: $radius_sm; "
-            "border: 1px solid #3f3f46; background-color: #27272a; color: #a1a1aa; } "
-            "QPushButton:hover { background-color: #3f3f46; color: #ffffff; }"
+            "border: 1px solid $border; background-color: $surface_raised; color: $text_secondary; } "
+            "QPushButton:hover { background-color: $surface_hover; color: $text; }"
         )
         self.btn_safe_tiktok = QPushButton("TikTok")
         self.btn_safe_tiktok.setCheckable(True)
         self.btn_safe_tiktok.setFixedHeight(22)
-        self.btn_safe_tiktok.setStyleSheet(btn_safe_base)
+        theme.style(self.btn_safe_tiktok, btn_safe_base)
         self.btn_safe_tiktok.clicked.connect(
             lambda: self._toggle_safe_platform("tiktok")
         )
@@ -595,14 +601,14 @@ class CaptionPanelWidget(QWidget):
         self.btn_safe_reels = QPushButton("Reels")
         self.btn_safe_reels.setCheckable(True)
         self.btn_safe_reels.setFixedHeight(22)
-        self.btn_safe_reels.setStyleSheet(btn_safe_base)
+        theme.style(self.btn_safe_reels, btn_safe_base)
         self.btn_safe_reels.clicked.connect(lambda: self._toggle_safe_platform("reels"))
         safe_row.addWidget(self.btn_safe_reels)
 
         self.btn_safe_shorts = QPushButton("Shorts")
         self.btn_safe_shorts.setCheckable(True)
         self.btn_safe_shorts.setFixedHeight(22)
-        self.btn_safe_shorts.setStyleSheet(btn_safe_base)
+        theme.style(self.btn_safe_shorts, btn_safe_base)
         self.btn_safe_shorts.clicked.connect(
             lambda: self._toggle_safe_platform("shorts")
         )
@@ -617,10 +623,11 @@ class CaptionPanelWidget(QWidget):
         # Style & Typography: its own tab now, so no collapsible - the
         # content is always visible when the Style tab is open.
         style_container = QWidget()
-        style_container.setStyleSheet(
-            theme.qss(
-                "background-color: #27272a; border-radius: $radius_md; padding: 4px;"
-            )
+        theme.style(
+            style_container,
+            (
+                "background-color: $surface_raised; border-radius: $radius_md; padding: 4px;"
+            ),
         )
         style_layout = QVBoxLayout(style_container)
         style_layout.setContentsMargins(6, 4, 6, 6)
@@ -647,11 +654,11 @@ class CaptionPanelWidget(QWidget):
         row_preset.addWidget(self.btn_save_preset)
 
         self.btn_delete_preset = QPushButton()
-        self.btn_delete_preset.setIcon(icon("close"))
+        set_icon(self.btn_delete_preset, "close")
         self.btn_delete_preset.setToolTip("Delete selected custom preset")
         self.btn_delete_preset.setFixedWidth(24)
-        self.btn_delete_preset.setStyleSheet(
-            "QPushButton { font-size: 11px; padding: 2px 4px; }"
+        theme.style(
+            self.btn_delete_preset, "QPushButton { font-size: 11px; padding: 2px 4px; }"
         )
         self.btn_delete_preset.clicked.connect(self._on_delete_preset_clicked)
         row_preset.addWidget(self.btn_delete_preset)
@@ -664,8 +671,9 @@ class CaptionPanelWidget(QWidget):
         row_font.addWidget(QLabel("Font:"))
 
         self.btn_font = QPushButton(f"Font: {self.current_style.font_name} ▾")
-        self.btn_font.setStyleSheet(
-            "QPushButton { text-align: left; padding: 3px 8px; font-size: 11px; }"
+        theme.style(
+            self.btn_font,
+            "QPushButton { text-align: left; padding: 3px 8px; font-size: 11px; }",
         )
         self.font_menu = QMenu(self)
         self._rebuild_font_menu()
@@ -800,12 +808,14 @@ class CaptionPanelWidget(QWidget):
 
     def _update_color_buttons(self) -> None:
         tc = self.current_style.text_color
-        self.btn_text_color.setStyleSheet(
-            f"background-color: {tc}; color: {'#000000' if tc.lower() in ('#ffffff', '#ffff00', '#eaeaea') else '#ffffff'}; font-weight: bold; border-radius: {theme.px('sm')};"
+        theme.style(
+            self.btn_text_color,
+            f"background-color: {tc}; color: {'#000000' if tc.lower() in ('#ffffff', '#ffff00', '#eaeaea') else '#ffffff'}; font-weight: bold; border-radius: {theme.px('sm')};",
         )
         hc = self.current_style.highlight_color
-        self.btn_hi_color.setStyleSheet(
-            f"background-color: {hc}; color: {'#000000' if hc.lower() in ('#ffffff', '#ffff00', '#7ef1c5', '#00f924') else '#ffffff'}; font-weight: bold; border-radius: {theme.px('sm')};"
+        theme.style(
+            self.btn_hi_color,
+            f"background-color: {hc}; color: {'#000000' if hc.lower() in ('#ffffff', '#ffff00', '#7ef1c5', '#00f924') else '#ffffff'}; font-weight: bold; border-radius: {theme.px('sm')};",
         )
 
     def _rebuild_template_combo(self) -> None:
@@ -1525,16 +1535,18 @@ class CaptionPanelWidget(QWidget):
             btn.setChecked(is_active)
             c = colors[plat_id]
             if is_active:
-                btn.setStyleSheet(
+                theme.style(
+                    btn,
                     f"QPushButton {{ font-size: 11px; font-weight: bold; padding: 2px 8px; border-radius: {theme.px('sm')}; "
                     f"border: 1px solid {c}; background-color: {c}33; color: {c}; }} "
-                    f"QPushButton:hover {{ background-color: {c}55; }}"
+                    f"QPushButton:hover {{ background-color: {c}55; }}",
                 )
             else:
-                btn.setStyleSheet(
-                    theme.qss(
+                theme.style(
+                    btn,
+                    (
                         "QPushButton { font-size: 11px; padding: 2px 8px; border-radius: $radius_sm; "
-                        "border: 1px solid #3f3f46; background-color: #27272a; color: #a1a1aa; } "
-                        "QPushButton:hover { background-color: #3f3f46; color: #ffffff; }"
-                    )
+                        "border: 1px solid $border; background-color: $surface_raised; color: $text_secondary; } "
+                        "QPushButton:hover { background-color: $surface_hover; color: $text; }"
+                    ),
                 )
