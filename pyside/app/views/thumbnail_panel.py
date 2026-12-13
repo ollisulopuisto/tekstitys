@@ -5,6 +5,7 @@ be saved, so the words can be checked before the PNG is written.
 """
 
 from PySide6.QtCore import QSize, Qt, Signal
+from app import theme
 from app.models.captions import CaptionStyle
 from app.views.caption_panel import format_timestamp
 from PySide6.QtGui import (
@@ -126,7 +127,9 @@ class ThumbnailPanel(QWidget):
         self.preview.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.preview.setFixedSize(96, 171)
         self.preview.setStyleSheet(
-            "background-color: #000000; color: #71717a; border-radius: 6px;"
+            theme.qss(
+                "background-color: #000000; color: #71717a; border-radius: $radius_md;"
+            )
         )
         layout.addWidget(self.preview)
 
@@ -136,8 +139,10 @@ class ThumbnailPanel(QWidget):
         self.title_edit.setPlaceholderText("Thumbnail title")
         self.title_edit.setToolTip("Written over the frame in the thumbnail")
         self.title_edit.setStyleSheet(
-            "QLineEdit { background-color: #27272a; color: #f4f4f5; "
-            "border: 1px solid #3f3f46; border-radius: 6px; padding: 4px 8px; }"
+            theme.qss(
+                "QLineEdit { background-color: #27272a; color: #f4f4f5; "
+                "border: 1px solid #3f3f46; border-radius: $radius_sm; padding: 4px 8px; }"
+            )
         )
         palette = self.title_edit.palette()
         palette.setColor(QPalette.ColorRole.PlaceholderText, QColor("#71717a"))

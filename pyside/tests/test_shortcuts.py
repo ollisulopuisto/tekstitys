@@ -97,5 +97,6 @@ def test_palette_hints_are_the_menus_own_shortcuts(window):
 
 def test_the_save_tooltip_shows_the_registry_shortcut(window):
     tip = window.save_btn.toolTip()
-    assert f"[{shortcut_label('save_project')}]" in tip
+    assert f"({shortcut_label('save_project')})" in tip
+    assert "[" not in tip
     assert "Cmd+S" not in tip  # no hand-written key

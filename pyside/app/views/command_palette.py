@@ -25,6 +25,7 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
 )
 
+from app import theme
 from app.models.captions import CaptionSegment
 from app.views.caption_panel import format_timestamp
 
@@ -142,10 +143,11 @@ HEADING_HEIGHT = 30
 PANEL_WIDTH = 580
 SHADOW_MARGIN = 28
 BADGE_WIDTH = 34  # fixed, so every row's shortcut hint lines up
+ROW_RADIUS = theme.RADIUS["md"]
+KEYCAP_RADIUS = theme.RADIUS["xs"]
 
 _TEXT = QColor("#f4f4f5")
 _SECONDARY = QColor("#a1a1aa")
-_ON_ACCENT = QColor("#ffffff")
 
 
 class _RowDelegate(QStyledItemDelegate):
@@ -180,11 +182,9 @@ class _RowDelegate(QStyledItemDelegate):
         inner = rect.adjusted(8, 1, -8, -1)
         if selected:
             painter.setPen(Qt.PenStyle.NoPen)
-            painter.setBrush(option.palette.highlight())
-            painter.drawRoundedRect(QRectF(inner), 8, 8)
-        quiet = QColor(_ON_ACCENT) if selected else QColor(_SECONDARY)
-        if selected:
-            quiet.setAlphaF(0.75)
+            painter.setBrush(QColor(theme.token("accent_subtle")))
+            painter.drawRoundedRect(QRectF(inner), ROW_RADIUS, ROW_RADIUS)
+        quiet = QColor(theme.token("text_secondary") if selected else _SECONDARY)
 
         right = inner.right() - 10
         cap = QRectF(right - BADGE_WIDTH + 1, 0, BADGE_WIDTH, 19)
@@ -196,7 +196,9 @@ class _RowDelegate(QStyledItemDelegate):
             outline.setAlphaF(0.6)
             painter.setPen(outline)
             painter.setBrush(Qt.BrushStyle.NoBrush)
-            painter.drawRoundedRect(cap.adjusted(0.5, 0.5, -0.5, -0.5), 5, 5)
+            painter.drawRoundedRect(
+                cap.adjusted(0.5, 0.5, -0.5, -0.5), KEYCAP_RADIUS, KEYCAP_RADIUS
+            )
             font = QFont(option.font)
             font.setPointSizeF(font.pointSizeF() * 0.85)
             painter.setFont(font)
@@ -225,7 +227,7 @@ class _RowDelegate(QStyledItemDelegate):
             Qt.TextElideMode.ElideRight,
             label_rect.width(),
         )
-        painter.setPen(_ON_ACCENT if selected else _TEXT)
+        painter.setPen(QColor(theme.token("accent_text")) if selected else _TEXT)
         painter.drawText(
             label_rect,
             int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter),
@@ -237,8 +239,8 @@ class _RowDelegate(QStyledItemDelegate):
 _STYLE = """
 QFrame#panel {
     background-color: #1f1f23;
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    border-radius: 14px;
+    border: 1px solid $border;
+    border-radius: $radius_lg;
 }
 QLineEdit {
     background: transparent;
@@ -254,7 +256,7 @@ QListWidget::item { border: none; }
 QLabel#empty { color: #a1a1aa; padding: 22px 18px; font-size: 14px; }
 QScrollBar:vertical { background: transparent; width: 10px; margin: 6px 2px; }
 QScrollBar::handle:vertical {
-    background: rgba(255, 255, 255, 0.22); border-radius: 3px; min-height: 28px;
+    background: rgba(255, 255, 255, 0.22); border-radius: $radius_xs; min-height: 28px;
 }
 QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }
 QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: none; }
@@ -281,9 +283,9 @@ class CommandPalette(QDialog):
         self.panel.setObjectName("panel")
         self.panel.setFixedWidth(PANEL_WIDTH)
         shadow = QGraphicsDropShadowEffect(self.panel)
-        shadow.setBlurRadius(40)
-        shadow.setOffset(0, 12)
-        shadow.setColor(QColor(0, 0, 0, 150))
+        shadow.setBlurRadius(24)
+        shadow.setOffset(0, 8)
+        shadow.setColor(QColor(0, 0, 0, 115))
         self.panel.setGraphicsEffect(shadow)
 
         self.input = QLineEdit(self.panel)
@@ -309,7 +311,8 @@ class CommandPalette(QDialog):
         outer = QVBoxLayout(self)
         outer.setContentsMargins(*(SHADOW_MARGIN,) * 4)
         outer.addWidget(self.panel)
-        self.setStyleSheet(_STYLE)
+        theme.style(self, _STYLE)
+        theme.signals.changed.connect(self.list.viewport().update)
 
         self.input.textChanged.connect(self.refresh)
         # The focused search field sees every key first and would type the

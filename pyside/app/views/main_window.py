@@ -79,7 +79,7 @@ from app.models.review import (
 )
 from app.views.caption_panel import CaptionPanelWidget, format_timestamp
 from app.shortcuts import COMMANDS, shortcut_label
-from app.theme import qss
+from app import theme
 from app.views.command_palette import CommandPalette, action_rows
 from app.views.settings_dialog import OrukeetSettingsDialog
 from app.services import vision_frames
@@ -163,15 +163,16 @@ MAX_LAYER_RENDERS = 3
 
 # Dark combo boxes to match the buttons; without this the text is white on white.
 def combo_style() -> str:
-    return qss(
+    """The combo box stylesheet template (apply it with theme.style)."""
+    return (
         "QComboBox { background-color: #27272a; color: #e4e4e7; font-size: 11px; "
-        "font-weight: 500; border: 1px solid #3f3f46; border-radius: 8px; "
+        "font-weight: 500; border: 1px solid #3f3f46; border-radius: $radius_sm; "
         "padding: 2px 8px; }"
         "QComboBox:hover { background-color: #3f3f46; border-color: #52525b; }"
         "QComboBox::drop-down { border: none; width: 18px; }"
         f"QComboBox::down-arrow {{ image: url({chevron_url()}); width: 12px; height: 12px; }}"
         "QComboBox QAbstractItemView { background-color: #27272a; color: #f4f4f5; "
-        "selection-background-color: $accent_strong; }"
+        "selection-background-color: $accent_subtle; selection-color: $accent_text; }"
     )
 
 
@@ -392,7 +393,7 @@ class MainWindow(QMainWindow):
         self.save_btn = dense_tile(
             "Save",
             "save",
-            f"Save captions [{shortcut_label('save_project')}]",
+            f"Save captions ({shortcut_label('save_project')})",
         )
         self.save_btn.clicked.connect(self._on_save_requested)
         self.save_btn.setEnabled(False)
@@ -442,7 +443,7 @@ class MainWindow(QMainWindow):
             "Aspect ratio of the exported video. The preview shows this frame."
         )
         self.format_combo.currentIndexChanged.connect(self._on_export_format_changed)
-        self.format_combo.setStyleSheet(combo_style())
+        theme.style(self.format_combo, combo_style())
         self.format_combo.setSizeAdjustPolicy(
             QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
         )
@@ -466,7 +467,7 @@ class MainWindow(QMainWindow):
             "from the start (top/left) or from the end (bottom/right)"
         )
         self.crop_combo.currentIndexChanged.connect(self._on_crop_mode_changed)
-        self.crop_combo.setStyleSheet(combo_style())
+        theme.style(self.crop_combo, combo_style())
         self.crop_combo.setFixedHeight(ROW_HEIGHT)
         self.crop_combo.setVisible(False)
         self.crop_label = QLabel("Crop")
@@ -481,7 +482,7 @@ class MainWindow(QMainWindow):
         self.proof_combo.setToolTip(
             "Also render a smaller proof copy, in the same pass as the full-size video"
         )
-        self.proof_combo.setStyleSheet(combo_style())
+        theme.style(self.proof_combo, combo_style())
         self.proof_combo.setSizeAdjustPolicy(
             QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
         )
@@ -646,12 +647,13 @@ class MainWindow(QMainWindow):
         self.progress_bar.setTextVisible(True)
         self.progress_bar.setFixedHeight(14)
         self.progress_bar.setFixedWidth(160)
-        self.progress_bar.setStyleSheet(
-            qss("""
+        theme.style(
+            self.progress_bar,
+            """
             QProgressBar {
                 background-color: #27272a;
                 border: 1px solid #3f3f46;
-                border-radius: 4px;
+                border-radius: $radius_sm;
                 text-align: center;
                 color: #e4e4e7;
                 font-size: 10px;
@@ -659,9 +661,9 @@ class MainWindow(QMainWindow):
             }
             QProgressBar::chunk {
                 background-color: $accent;
-                border-radius: 3px;
+                border-radius: $radius_xs;
             }
-        """)
+        """,
         )
         self.progress_bar.setVisible(False)
         self.status.addPermanentWidget(self.progress_bar)
@@ -725,29 +727,30 @@ class MainWindow(QMainWindow):
         self.core.progress.connect(self._on_core_progress)
 
     def _setup_dark_theme(self) -> None:
-        self.setStyleSheet(
-            qss("""
+        theme.style(
+            self,
+            """
             QMainWindow { background-color: #0f0f11; color: #f4f4f5; }
             QDialog, QMessageBox { background-color: #18181b; color: #f4f4f5; }
             QDialog QLabel, QMessageBox QLabel { color: #f4f4f5; background: transparent; }
             QDialog QComboBox, QDialog QLineEdit { background-color: #27272a; color: #f4f4f5; border: 1px solid #52525b; padding: 4px; }
-            QDialog QAbstractItemView { background-color: #27272a; color: #f4f4f5; selection-background-color: $accent_strong; }
+            QDialog QAbstractItemView { background-color: #27272a; color: #f4f4f5; selection-background-color: $accent_subtle; selection-color: $accent_text; }
             QWidget { color: #f4f4f5; }
-            QGroupBox { font-weight: bold; border: 1px solid #27272a; border-radius: 6px; margin-top: 10px; padding-top: 10px; }
+            QGroupBox { font-weight: bold; border: 1px solid #27272a; border-radius: $radius_md; margin-top: 10px; padding-top: 10px; }
             QGroupBox::title { subcontrol-origin: margin; left: 10px; padding: 0 4px; color: #a1a1aa; }
-            QPushButton { background-color: #27272a; border: 1px solid #3f3f46; border-radius: 6px; padding: 5px 12px; font-weight: 500; }
+            QPushButton { background-color: #27272a; border: 1px solid #3f3f46; border-radius: $radius_sm; padding: 5px 12px; font-weight: 500; }
             QPushButton:hover { background-color: #3f3f46; }
             QPushButton:pressed { background-color: #52525b; }
             QPushButton:disabled { background-color: #18181b; color: #52525b; border-color: #27272a; }
-            QSlider::groove:horizontal { height: 6px; background: #27272a; border-radius: 3px; }
-            QSlider::sub-page:horizontal { background: $accent; border-radius: 3px; }
-            QSlider::handle:horizontal { background: #ffffff; width: 14px; margin: -4px 0; border-radius: 7px; }
+            QSlider::groove:horizontal { height: 6px; background: #27272a; border-radius: $radius_xs; }
+            QSlider::sub-page:horizontal { background: $accent; border-radius: $radius_xs; }
+            QSlider::handle:horizontal { background: #ffffff; width: 14px; margin: -4px 0; border-radius: $radius_pill; }
             QStatusBar { background-color: #18181b; border-top: 1px solid #27272a; color: #a1a1aa; }
             QSplitter::handle { background-color: #27272a; }
-            QTabBar::tab { background: #18181b; color: #a1a1aa; padding: 7px 10px; border-top-left-radius: 6px; border-top-right-radius: 6px; font-weight: 600; margin-right: 2px; }
-            QTabBar::tab:selected { background: $accent_strong; color: #ffffff; }
+            QTabBar::tab { background: #18181b; color: #a1a1aa; padding: 7px 10px; border-top-left-radius: $radius_md; border-top-right-radius: $radius_md; font-weight: 600; margin-right: 2px; }
+            QTabBar::tab:selected { background: $accent_subtle; color: $accent_text; }
             QTabBar::tab:hover:!selected { background: #27272a; color: #e4e4e7; }
-        """)
+            """,
         )
 
     def _setup_perf_timer(self) -> None:
@@ -1915,13 +1918,12 @@ class MainWindow(QMainWindow):
         panel = self.caption_panel
         self._menu_actions: list[QAction] = []
         bar = self.menuBar()
-        bar.setStyleSheet(
-            qss(
-                "QMenuBar { background-color: #18181b; color: #f4f4f5; } "
-                "QMenuBar::item:selected { background-color: #27272a; } "
-                "QMenu { background-color: #27272a; color: #f4f4f5; } "
-                "QMenu::item:selected { background-color: $accent_strong; }"
-            )
+        theme.style(
+            bar,
+            "QMenuBar { background-color: #18181b; color: #f4f4f5; } "
+            "QMenuBar::item:selected { background-color: #27272a; } "
+            "QMenu { background-color: #27272a; color: #f4f4f5; } "
+            "QMenu::item:selected { background-color: $accent_subtle; color: $accent_text; }",
         )
 
         def press(button: QPushButton):

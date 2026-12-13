@@ -279,3 +279,28 @@ def test_no_row_is_cut_off_at_the_bottom_of_the_list(qtbot, monkeypatch):
         rect = palette.list.visualItemRect(palette.list.item(i))
         # Each item is wholly inside the list or wholly past it.
         assert rect.bottom() <= viewport.bottom() or rect.top() > viewport.bottom()
+
+
+def test_the_selected_row_is_a_subtle_fill_not_a_solid_accent(qtbot, monkeypatch):
+    from PySide6.QtGui import QColor
+
+    from app import theme
+
+    _window_, palette, _jumped = _fresh_palette(qtbot, monkeypatch)
+    palette.show()
+    item = palette.list.item(palette._item_of_row[palette.selected])
+    rect = palette.list.visualItemRect(item)
+    image = palette.list.viewport().grab().toImage()
+    pixel = QColor(image.pixel(rect.left() + 11, rect.center().y()))
+    subtle = QColor(theme.token("accent_subtle"))
+    assert abs(pixel.red() - subtle.red()) <= 3
+    assert abs(pixel.green() - subtle.green()) <= 3
+    assert abs(pixel.blue() - subtle.blue()) <= 3
+
+
+def test_the_palette_panel_and_rows_use_the_selkea_radii(qtbot, monkeypatch):
+    from app.views import command_palette
+
+    _window_, palette, _jumped = _fresh_palette(qtbot, monkeypatch)
+    assert "border-radius: 10px" in palette.styleSheet()
+    assert command_palette.ROW_RADIUS == 6

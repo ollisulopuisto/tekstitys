@@ -14,6 +14,7 @@ if str(pyside_dir) not in sys.path:
 from PySide6.QtGui import QFontDatabase, QIcon
 from PySide6.QtWidgets import QApplication
 
+from app import theme
 from app.views.main_window import MainWindow
 
 
@@ -123,6 +124,7 @@ def main():
     # "Sans Serif" alias Qt spends ~300 ms building its alias table on the
     # first styled widget. A family that exists skips that.
     _use_installed_default_font(app)
+    theme.install(app)
 
     icon_path = Path(__file__).resolve().parent / "resources" / "icon.png"
     if icon_path.exists():

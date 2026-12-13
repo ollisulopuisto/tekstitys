@@ -8,6 +8,14 @@ and this project adheres to [Calendar Versioning](https://calver.org/) (`vYY.MM.
 ## [Unreleased]
 
 ### Added
+- The accent colour follows the system's (System Settings on a Mac) and changes
+  while the app runs; Selkeä's teal is the fallback. Selected rows, tabs and menu
+  items use a subtle accent fill, and a solid accent fill is only the Render
+  button. Text on the fill and accent text are picked to pass contrast for all
+  eight Mac accent colours. Corners follow Selkeä's scale (4, 6 and 10 px), the
+  palette panel and its shadow match, and tooltips write the key in parentheses,
+  `Save captions (Cmd+S)`. The tokens are generated from Selkeä's `tokens.json`
+  (`scripts/gen_selkea_tokens.py`).
 - Delete Empty and the preset delete button use line icons like the other
   buttons, custom presets lose their star prefix, and the Save tooltips no
   longer name the file format. The accent colour is defined once, in

@@ -11,7 +11,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from app.theme import ACCENT
+from app import theme
 from app.views.caption_panel import format_timestamp
 from app.views.tile_buttons import SMALL_QSS, icon
 from app.views.video_canvas import VideoCanvasWidget
@@ -33,6 +33,7 @@ class Scrubber(QWidget):
         self._dragging = False
         self.setFixedHeight(18)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
+        theme.signals.changed.connect(self.update)
 
     def setRange(self, low: int, high: int) -> None:
         self._min = low
@@ -69,7 +70,7 @@ class Scrubber(QWidget):
         painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(QColor("#3f3f46"))
         painter.drawRoundedRect(QRectF(0, centre - 2, self.width(), 4), 2, 2)
-        painter.setBrush(QColor(ACCENT))
+        painter.setBrush(QColor(theme.token("accent")))
         painter.drawRoundedRect(QRectF(0, centre - 2, x, 4), 2, 2)
         painter.setBrush(QColor("#ffffff"))
         painter.drawEllipse(QPointF(x, centre), 6, 6)
@@ -142,7 +143,7 @@ class VideoPlayerWidget(QWidget):
         # Controls Bar
         # Two rows: the transport buttons, then the scrubber with its times. A
         # single row runs out of width on a narrow (vertical-video) window.
-        self.setStyleSheet(SMALL_QSS)
+        theme.style(self, SMALL_QSS)
         controls_layout = QVBoxLayout()
         controls_layout.setContentsMargins(0, 2, 0, 4)
         controls_layout.setSpacing(4)
