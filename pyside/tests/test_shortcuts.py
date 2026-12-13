@@ -7,6 +7,7 @@ means editing the registry and this table; no other test names a key.
 import pytest
 from PySide6.QtGui import QAction, QKeySequence
 
+from app import labels
 from app.shortcuts import COMMANDS, shortcut_label
 from app.views.command_palette import action_rows
 from app.views.main_window import MainWindow
@@ -77,7 +78,7 @@ def test_commands_without_a_key_stay_without_one(window):
 def test_every_menu_action_is_a_registered_command(window):
     for action in _menu_actions(window):
         assert action.objectName() in COMMANDS, action.text()
-        assert action.text() == COMMANDS[action.objectName()].text
+        assert action.text() == labels.label(COMMANDS[action.objectName()].text)
 
 
 def test_every_registered_command_is_in_the_menu(window):
