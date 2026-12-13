@@ -78,7 +78,8 @@ from app.models.review import (
     unlock_file,
 )
 from app.views.caption_panel import CaptionPanelWidget, format_timestamp
-from app.shortcuts import COMMANDS, shortcut_label
+from app import labels
+from app.shortcuts import COMMANDS, tooltip
 from app import theme
 from app.views.command_palette import CommandPalette, action_rows
 from app.views.settings_dialog import OrukeetSettingsDialog
@@ -386,14 +387,14 @@ class MainWindow(QMainWindow):
         # 9:16 preview). A wide window must not spread the buttons apart.
         action_bar = FlowLayout(spacing=4)
         self.action_bar = action_bar
-        self.open_btn = dense_tile("Open", "folder", "Open a video")
+        self.open_btn = dense_tile("Open", "folder", tooltip("open_video"))
         self.open_btn.clicked.connect(self.open_file_dialog)
         action_bar.addWidget(self.open_btn)
 
         self.save_btn = dense_tile(
             "Save",
             "save",
-            f"Save captions ({shortcut_label('save_project')})",
+            tooltip("save_project"),
         )
         self.save_btn.clicked.connect(self._on_save_requested)
         self.save_btn.setEnabled(False)
@@ -530,9 +531,7 @@ class MainWindow(QMainWindow):
         output_form.addRow("Logo", self.bug_btn)
         self._update_output_summary()
 
-        self.thumb_btn = dense_tile(
-            "Thumbnail", "image", "Extract a thumbnail from the video"
-        )
+        self.thumb_btn = dense_tile("Thumbnail", "image", tooltip("extract_thumbnail"))
         self.thumb_btn.clicked.connect(self.trigger_extract_thumbnail)
         self.thumb_btn.setEnabled(False)
         action_bar.addWidget(self.thumb_btn)
@@ -542,7 +541,7 @@ class MainWindow(QMainWindow):
         self.render_btn = dense_tile(
             "Render",
             "share",
-            "Render and export video with burned-in captions",
+            tooltip("render_video"),
             primary=True,
         )
         self.render_btn.clicked.connect(self._on_render_video_requested)
@@ -667,7 +666,7 @@ class MainWindow(QMainWindow):
         )
         self.progress_bar.setVisible(False)
         self.status.addPermanentWidget(self.progress_bar)
-        self.broll_cancel_btn = QPushButton("Cancel B-roll")
+        self.broll_cancel_btn = QPushButton(labels.label("Cancel B-roll"))
         self.broll_cancel_btn.hide()
         self.broll_cancel_btn.clicked.connect(self._cancel_broll)
         self.status.addPermanentWidget(self.broll_cancel_btn)
@@ -1890,16 +1889,18 @@ class MainWindow(QMainWindow):
         )
 
     @staticmethod
-    def _focused_edit(verb: str):
+    def _focused_edit(command_id: str):
         """Clipboard verb applied to whatever widget has focus.
 
         Cut/Copy/Paste/Select All belong to the focused line edit or text
         edit, not to a toolbar button, so there is no button to press.
         Widgets without the verb (labels, buttons) make it a no-op."""
 
+        verb = {"select_all": "selectAll"}.get(command_id, command_id)
+
         def run() -> None:
             widget = QApplication.focusWidget()
-            fn = getattr(widget, verb[0].lower() + verb[1:].replace(" ", ""), None)
+            fn = getattr(widget, verb, None)
             if callable(fn):
                 fn()
 
@@ -1935,7 +1936,7 @@ class MainWindow(QMainWindow):
 
         def add(menu: QMenu, command_id: str, action, role=None) -> None:
             command = COMMANDS[command_id]
-            item = QAction(command.text, self)
+            item = QAction(labels.label(command.text), self)
             item.setObjectName(command.id)
             if command.key is not None:
                 item.setShortcut(QKeySequence(command.key))
@@ -1966,7 +1967,7 @@ class MainWindow(QMainWindow):
 
         edit_menu = bar.addMenu("Edit")
         for command_id in ("cut", "copy", "paste", "select_all"):
-            add(edit_menu, command_id, self._focused_edit(COMMANDS[command_id].text))
+            add(edit_menu, command_id, self._focused_edit(command_id))
         edit_menu.addSeparator()
         add(
             edit_menu,
@@ -1980,12 +1981,6 @@ class MainWindow(QMainWindow):
         )
         add(edit_menu, "session_branches", self._show_history_branches)
         add(edit_menu, "add_caption", press(panel.btn_add_cue))
-
-        video_menu = bar.addMenu("Video")
-        add(video_menu, "output_settings", self._show_output_panel)
-        add(video_menu, "render_video", press(self.render_btn))
-        add(video_menu, "extract_thumbnail", press(self.thumb_btn))
-        add(video_menu, "broll_reel", press(self.broll_btn))
 
         view_menu = bar.addMenu("View")
         add(
@@ -2001,6 +1996,12 @@ class MainWindow(QMainWindow):
         add(view_menu, "fit_timeline", self.timeline_scroll.fit)
         view_menu.addSeparator()
         add(view_menu, "command_palette", self.show_command_palette)
+
+        video_menu = bar.addMenu("Video")
+        add(video_menu, "output_settings", self._show_output_panel)
+        add(video_menu, "render_video", press(self.render_btn))
+        add(video_menu, "extract_thumbnail", press(self.thumb_btn))
+        add(video_menu, "broll_reel", press(self.broll_btn))
 
         caption_menu = bar.addMenu("Captions")
         add(caption_menu, "transcribe", press(panel.btn_transcribe))

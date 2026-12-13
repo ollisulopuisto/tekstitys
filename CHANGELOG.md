@@ -16,6 +16,12 @@ and this project adheres to [Calendar Versioning](https://calver.org/) (`vYY.MM.
   palette panel and its shadow match, and tooltips write the key in parentheses,
   `Save captions (Cmd+S)`. The tokens are generated from Selkeä's `tokens.json`
   (`scripts/gen_selkea_tokens.py`).
+- Every command has a one-sentence hint: it is the second line of the tooltip
+  (`Save project (Cmd+S)`), the second line of its row in the command palette,
+  and the palette searches it too. Names are stored in sentence case; on a Mac
+  menus and buttons show them in Title Case, everywhere else and in tooltips and
+  the palette they stay sentence case. The menu bar order is File, Edit, View,
+  Video, Captions, Window, Help.
 - Delete Empty and the preset delete button use line icons like the other
   buttons, custom presets lose their star prefix, and the Save tooltips no
   longer name the file format. The accent colour is defined once, in

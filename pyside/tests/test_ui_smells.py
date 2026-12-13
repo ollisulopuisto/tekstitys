@@ -16,7 +16,7 @@ INDIGO = re.compile(
 def test_delete_empty_uses_a_line_icon_not_an_emoji(qtbot):
     button = MainWindow().caption_panel.btn_delete_empty
     qtbot.addWidget(button)
-    assert button.text() == "Delete Empty"
+    assert button.text().lower() == "delete empty"
     assert not button.icon().isNull()
 
 
@@ -46,7 +46,7 @@ def test_save_tooltips_do_not_name_the_file_format(qtbot):
     qtbot.addWidget(window)
     for button in (window.save_btn, window.caption_panel.btn_save):
         tip = button.toolTip().lower()
-        assert tip.startswith("save captions")
+        assert tip.startswith("save")
         assert "sidecar" not in tip and ".capslap" not in tip
 
 

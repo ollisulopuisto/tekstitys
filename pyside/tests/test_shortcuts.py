@@ -100,3 +100,37 @@ def test_the_save_tooltip_shows_the_registry_shortcut(window):
     assert f"({shortcut_label('save_project')})" in tip
     assert "[" not in tip
     assert "Cmd+S" not in tip  # no hand-written key
+
+
+def test_every_command_has_a_one_sentence_hint_of_at_most_80_characters():
+    for command in COMMANDS.values():
+        hint = command.hint
+        assert hint, command.id
+        assert len(hint) <= 80, (command.id, len(hint))
+        assert "\n" not in hint and hint.endswith("."), command.id
+        assert ". " not in hint, f"{command.id}: more than one sentence"
+
+
+def test_command_names_are_stored_in_sentence_case():
+    proper = {"Tekstitys", "B-roll", "What's"}
+    for command in COMMANDS.values():
+        words = command.text.split()
+        for word in words[1:]:
+            assert word.islower() or word.strip("…") in proper or not word.isalpha(), (
+                command.id,
+                word,
+            )
+
+
+def test_a_tooltip_is_the_name_the_key_in_parentheses_then_the_hint():
+    from app.shortcuts import tooltip
+
+    key = shortcut_label("save_project")
+    assert (
+        tooltip("save_project")
+        == f"Save project ({key})\n{COMMANDS['save_project'].hint}"
+    )
+    # No key, no parentheses; a trailing ellipsis belongs to menus, not tooltips.
+    assert tooltip("session_branches") == (
+        f"Session branches\n{COMMANDS['session_branches'].hint}"
+    )

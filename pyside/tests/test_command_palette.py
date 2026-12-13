@@ -304,3 +304,45 @@ def test_the_palette_panel_and_rows_use_the_selkea_radii(qtbot, monkeypatch):
     _window_, palette, _jumped = _fresh_palette(qtbot, monkeypatch)
     assert "border-radius: 10px" in palette.styleSheet()
     assert command_palette.ROW_RADIUS == 6
+
+
+def test_action_rows_carry_the_commands_hint_as_a_subtitle(qtbot):
+    from app.shortcuts import COMMANDS
+    from app.views.command_palette import action_rows
+
+    window = _window(qtbot)
+    rows = {r.id: r for r in action_rows(window._menu_actions)}
+    assert rows["fit_timeline"].subtitle == COMMANDS["fit_timeline"].hint
+
+
+def test_the_palette_searches_hints_as_well_as_names(qtbot):
+    from app.views.command_palette import action_rows
+
+    window = _window(qtbot)
+    found = build_rows("lone words", [], action_rows(window._menu_actions), None)
+    assert [r.id for r in found] == ["fix_orphans"]
+
+
+def test_the_palette_keeps_sentence_case_on_a_mac(qtbot, monkeypatch):
+    from app import labels
+    from app.views.command_palette import action_rows
+
+    monkeypatch.setattr(labels, "on_mac", lambda: True)
+    window = _window(qtbot)
+    rows = {r.id: r.label for r in action_rows(window._menu_actions)}
+    assert rows["fit_timeline"] == "Fit timeline"
+    assert rows["open_video"] == "Open video…"
+
+
+def test_a_row_with_a_subtitle_is_taller_and_no_row_is_cut(qtbot, monkeypatch):
+    window, palette, _jumped = _fresh_palette(qtbot, monkeypatch)
+    palette.show()
+    viewport = palette.list.viewport().rect()
+    heights = {
+        palette.list.visualItemRect(palette.list.item(i)).height()
+        for i in range(palette.list.count())
+    }
+    assert len(heights) >= 3  # heading, cue row, action row with subtitle
+    for i in range(palette.list.count()):
+        rect = palette.list.visualItemRect(palette.list.item(i))
+        assert rect.bottom() <= viewport.bottom() or rect.top() > viewport.bottom()

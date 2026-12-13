@@ -15,6 +15,8 @@ from PySide6.QtGui import QIcon, QPainter, QPixmap
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import QSizePolicy, QToolButton
 
+from app import labels
+
 from app import theme
 
 NORMAL = "#e4e4e7"
@@ -149,7 +151,7 @@ def tile(
     """
     button = QToolButton()
     button.setObjectName("primary" if primary else "tile")
-    button.setText(text)
+    button.setText(labels.label(text))
     button.setIcon(icon(icon_name))
     button.setToolTip(tooltip)
     # One style sheet per button: each one set is parsed and applied again.
@@ -175,7 +177,7 @@ def chip(text: str, tooltip: str = "") -> QToolButton:
     button = QToolButton()
     button.setObjectName("tile")
     theme.style(button, TILE_QSS)
-    button.setText(text)
+    button.setText(labels.label(text))
     button.setCheckable(True)
     button.setToolTip(tooltip)
     button.setMinimumHeight(ROW_HEIGHT)

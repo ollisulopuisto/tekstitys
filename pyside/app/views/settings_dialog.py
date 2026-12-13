@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
 )
 
 from app.core_client import CoreClient
+from app import labels
 from app.models.captions import DEFAULT_MAX_CAPTION_WORDS
 
 
@@ -37,7 +38,7 @@ class OrukeetSettingsDialog(QDialog):
         self.status = QLabel("Checking local model…")
         self.status.setWordWrap(True)
         layout.addWidget(self.status)
-        self.install_button = QPushButton("Install / Verify Orukeet")
+        self.install_button = QPushButton(labels.label("Install / verify Orukeet"))
         self.install_button.clicked.connect(self._install)
         layout.addWidget(self.install_button)
         layout.addWidget(QLabel("Whisper model (local whisper.cpp):"))
