@@ -4,7 +4,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
-from PySide6.QtCore import QCoreApplication, QSettings
+from PySide6.QtCore import QCoreApplication, QSettings, QThreadPool
 from PySide6.QtWidgets import QMessageBox
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -21,6 +21,19 @@ def isolated_settings(tmp_path):
         QSettings.Format.IniFormat, QSettings.Scope.UserScope, str(tmp_path)
     )
     yield
+
+
+@pytest.fixture(autouse=True)
+def no_leaked_thread_pool_jobs():
+    """Let every background job finish before the next test begins.
+
+    Windows queue work on the shared thread pool (proofreading, thumbnails).
+    A job still running when its test ends ran inside a later test, which may
+    have patched what the job calls: test_proofreading's
+    `test_off_never_loads_native_engine` failed that way, now and then, on CI.
+    `tests/test_thread_pool_isolation.py` pins this."""
+    yield
+    QThreadPool.globalInstance().waitForDone()
 
 
 @pytest.fixture(autouse=True)
