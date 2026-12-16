@@ -100,14 +100,21 @@ _BUSY_MARKERS = (b"Resource temporarily unavailable", b"Resource busy")
 
 
 def convert_when_free(
-    *args: str, attempts: int = 5, delay: float = 3.0, partial: Path | None = None
+    *args: str,
+    attempts: int = 7,
+    delay: float = 3.0,
+    max_delay: float = 60.0,
+    partial: Path | None = None,
 ) -> bytes:
     """Run an `hdiutil convert`, retrying while the image is still busy.
 
-    Right after `hdiutil detach` the writable image can be held for a moment
-    ("convert failed - Resource temporarily unavailable" on a runner). Only that
-    kind of failure is retried; any other error, or a busy image that stays busy,
-    fails as before. `partial` is a half-written output removed before a retry."""
+    Right after `hdiutil detach` the writable image can be held for a while
+    ("convert failed - Resource temporarily unavailable" on a runner). Five
+    tries 3 s apart were not enough there (release run 49089059901), so the
+    wait doubles from `delay` up to `max_delay`: about 2.5 minutes in all. Only
+    that kind of failure is retried; any other error, or an image that stays
+    busy past the last try, fails as before. `partial` is a half-written output
+    removed before a retry."""
     for attempt in range(1, attempts + 1):
         try:
             return run(*args)
@@ -119,6 +126,7 @@ def convert_when_free(
             if partial is not None:
                 partial.unlink(missing_ok=True)
             time.sleep(delay)
+            delay = min(delay * 2, max_delay)
     raise AssertionError("unreachable")
 
 
