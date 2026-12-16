@@ -228,6 +228,26 @@ class Contract(unittest.TestCase):
         self.assertEqual(image, b"original signed image")
         self.assertGreaterEqual(converts, 2)
 
+    def test_a_busy_convert_waits_longer_each_time_and_for_at_least_a_minute(self):
+        """Release run 49089059901: five tries 3 s apart (about 12 s) were not
+        enough for a runner that kept the image busy. Whatever the exact numbers
+        become, the wait must grow and add up to a real stretch of time."""
+        pauses = []
+
+        def always_busy(*args):
+            raise subprocess.CalledProcessError(1, args, self.BUSY)
+
+        with (
+            mock.patch.object(layout, "run", always_busy),
+            mock.patch.object(layout.time, "sleep", pauses.append),
+        ):
+            with self.assertRaises(subprocess.CalledProcessError):
+                layout.convert_when_free("hdiutil", "convert", "x")
+        self.assertGreaterEqual(sum(pauses), 60, pauses)
+        self.assertEqual(pauses, sorted(pauses), "the wait must not shrink")
+        self.assertLess(pauses[0], pauses[-1], "the wait must grow")
+        self.assertLessEqual(sum(pauses), 300, "but a stuck image must still fail")
+
     def test_another_convert_error_is_not_retried(self):
         error, image, converts = self._convert_case(
             [b"hdiutil: convert failed - Invalid argument", None]
