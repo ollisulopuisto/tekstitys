@@ -4,7 +4,8 @@ import subprocess
 from pathlib import Path
 
 import pytest
-from PySide6.QtCore import QCoreApplication, QSettings, QThreadPool
+from pool_guard import drain
+from PySide6.QtCore import QCoreApplication, QSettings
 from PySide6.QtWidgets import QMessageBox
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -33,7 +34,7 @@ def no_leaked_thread_pool_jobs():
     `test_off_never_loads_native_engine` failed that way, now and then, on CI.
     `tests/test_thread_pool_isolation.py` pins this."""
     yield
-    QThreadPool.globalInstance().waitForDone()
+    drain()
 
 
 @pytest.fixture(autouse=True)
