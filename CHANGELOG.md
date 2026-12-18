@@ -8,6 +8,7 @@ and this project adheres to [Calendar Versioning](https://calver.org/) (`vYY.MM.
 ## [Unreleased]
 
 ### Added
+- Check for updates in the Tekstitys menu: releases are signed for Sparkle and listed in an appcast, so the app can update itself. Off until the SPARKLE_ED_PRIVATE_KEY repository secret exists.
 - The accent colour follows the system's (System Settings on a Mac) and changes
   while the app runs; Selkeä's teal is the fallback. Selected rows, tabs and menu
   items use a subtle accent fill, and a solid accent fill is only the Render

@@ -160,6 +160,12 @@ COMMANDS: dict[str, Command] = {
             "Show the version and what the app is for.",
         ),
         Command("whats_new", "What's new…", None, "Read what changed in this version."),
+        Command(
+            "check_for_updates",
+            "Check for updates…",
+            None,
+            "Look for a newer version and install it.",
+        ),
     )
 }
 

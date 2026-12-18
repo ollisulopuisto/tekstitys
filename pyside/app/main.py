@@ -109,6 +109,11 @@ def _use_installed_default_font(app: QApplication) -> None:
 
 
 def main():
+    if sys.argv[1:] == ["--updates-smoke"]:
+        from app.services import updates
+
+        print(updates.smoke())
+        return
     if sys.argv[1:] == ["--proofreading-smoke"]:
         from app.services.proofreading_smoke import smoke
 

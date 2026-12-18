@@ -59,7 +59,7 @@ from app.models.captions import (
     combine_separated_syllables,
 )
 from app.portal_client import Portal, PortalError
-from app.services import media, transcribe_range, whatsnew
+from app.services import media, transcribe_range, updates, whatsnew
 from app.services.frame_rate import FrameRateProbe
 from app.services.broll import pipeline as broll_pipeline
 from app.services.broll import reel as broll_reel
@@ -2032,6 +2032,16 @@ class MainWindow(QMainWindow):
             QAction.MenuRole.AboutRole,
         )
         add(help_menu, "whats_new", self.show_whats_new)
+        # Moves to the app menu on macOS. Only a bundle that carries Sparkle and
+        # its keys shows it; a dev checkout has nothing to update.
+        add(
+            help_menu,
+            "check_for_updates",
+            updates.shared().check,
+            QAction.MenuRole.ApplicationSpecificRole,
+        )
+        self._menu_actions[-1].setVisible(updates.shared().available())
+        QTimer.singleShot(0, updates.shared().start)
 
     def show_command_palette(self) -> None:
         """Cmd/Ctrl+K: jump to a caption or run a menu action."""

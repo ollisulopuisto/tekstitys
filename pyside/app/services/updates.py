@@ -1,0 +1,115 @@
+"""Update checks through Sparkle, in the macOS bundle only.
+
+The release workflow puts Sparkle.framework in Contents/Frameworks and
+SUFeedURL / SUPublicEDKey in Info.plist. Anywhere else (a dev checkout, Linux,
+a bundle built before the signing key existed) none of that is present and this
+module does nothing: `available()` is False and the menu item stays hidden.
+
+Sparkle shows its own windows and does the download, signature check and
+install. This module only loads it and asks for a check.
+"""
+
+from __future__ import annotations
+
+import logging
+import plistlib
+import sys
+from pathlib import Path
+from typing import Any, Callable
+
+logger = logging.getLogger("tekstitys.updates")
+
+
+def configured(info: dict) -> bool:
+    """Both Sparkle keys present: one without the other cannot verify an update."""
+    return bool(info.get("SUFeedURL")) and bool(info.get("SUPublicEDKey"))
+
+
+def _frozen_bundle() -> Path | None:
+    if sys.platform != "darwin" or not getattr(sys, "frozen", False):
+        return None
+    # Tekstitys.app/Contents/MacOS/Tekstitys
+    return Path(sys.executable).resolve().parents[2]
+
+
+def _load_sparkle(framework: Path) -> Any:
+    import objc
+
+    objc.loadBundle("Sparkle", {}, bundle_path=str(framework))
+    return objc.lookUpClass("SPUStandardUpdaterController")
+
+
+class Updater:
+    def __init__(
+        self,
+        bundle: Path | None = None,
+        loader: Callable[[Path], Any] = _load_sparkle,
+    ) -> None:
+        self._framework: Path | None = None
+        self._loader = loader
+        self._controller: Any = None
+        if bundle is None:
+            return
+        framework = bundle / "Contents/Frameworks/Sparkle.framework"
+        try:
+            info = plistlib.loads((bundle / "Contents/Info.plist").read_bytes())
+        except (OSError, plistlib.InvalidFileException):
+            return
+        if framework.is_dir() and configured(info):
+            self._framework = framework
+
+    def available(self) -> bool:
+        return self._framework is not None
+
+    def start(self) -> None:
+        """Load Sparkle and let it check on its own schedule. Safe to repeat."""
+        if self._controller is not None or self._framework is None:
+            return
+        try:
+            cls = self._loader(self._framework)
+            self._controller = (
+                cls.alloc().initWithStartingUpdater_updaterDelegate_userDriverDelegate_(
+                    True, None, None
+                )
+            )
+        except Exception:
+            logger.exception("Sparkle could not start; update checks are off")
+            self._framework = None
+
+    def check(self) -> None:
+        """Check now and show the result, as the menu item promises."""
+        self.start()
+        if self._controller is not None:
+            self._controller.checkForUpdates_(None)
+
+
+def smoke(
+    bundle: Path | None = None, loader: Callable[[Path], Any] = _load_sparkle
+) -> str:
+    """Release check (`Tekstitys --updates-smoke`): Sparkle is in the app and loads
+    with the app's signature. A framework the build dropped, or one macOS refuses
+    to load, would leave everyone on their version for good, unnoticed."""
+    bundle = bundle or _frozen_bundle()
+    if bundle is None:
+        raise RuntimeError("not a packaged macOS app")
+    framework = bundle / "Contents/Frameworks/Sparkle.framework"
+    if not framework.is_dir():
+        raise RuntimeError(f"Sparkle.framework is not in the app ({framework})")
+    try:
+        loader(framework)
+    except Exception as error:
+        raise RuntimeError(f"Sparkle does not load: {error}") from error
+    info = plistlib.loads((bundle / "Contents/Info.plist").read_bytes())
+    if configured(info):
+        return "Sparkle loads; update keys in Info.plist"
+    return "Sparkle loads; no update key (updates off)"
+
+
+_shared: Updater | None = None
+
+
+def shared() -> Updater:
+    global _shared
+    if _shared is None:
+        _shared = Updater(_frozen_bundle())
+    return _shared

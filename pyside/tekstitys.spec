@@ -28,6 +28,17 @@ bundle_version = runpy.run_path(str(repo_root / "scripts" / "bundle_version.py")
     "bundle_version"
 ](repo_root)
 
+import json
+import os
+
+sparkle = json.loads((repo_root / "packaging" / "sparkle" / "config.json").read_text())
+# The public key is derived from the signing secret by the release workflow
+# (scripts/sparkle_public_key.py), never committed, so the key that signs an
+# update and the key the app checks can not drift. No secret: no Sparkle keys.
+sparkle_info = runpy.run_path(str(repo_root / "scripts" / "sparkle_info.py"))[
+    "sparkle_info"
+](sparkle["feed_url"], os.environ.get("SPARKLE_PUBLIC_KEY", ""))
+
 # (source, destination-relative-to-bundle-root) pairs. Destinations mirror
 # the dev checkout's own layout so nothing in core_client.py/fonts.py needs
 # a frozen-specific path beyond checking sys._MEIPASS / sys.executable.
@@ -92,7 +103,7 @@ a = Analysis(
     pathex=[str(pyside_dir)],
     binaries=binaries,
     datas=datas,
-    hiddenimports=[],
+    hiddenimports=["objc"],  # Sparkle bridge (app/services/updates.py)
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
@@ -220,5 +231,6 @@ if sys.platform == "darwin":
             "LSUIElement": False,
             "NSHighResolutionCapable": True,
             "LSMinimumSystemVersion": "15.0",
+            **sparkle_info,
         },
     )
