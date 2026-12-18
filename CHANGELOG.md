@@ -7,6 +7,8 @@ and this project adheres to [Calendar Versioning](https://calver.org/) (`vYY.MM.
 
 ## [Unreleased]
 
+## [v26.12.18.1] - 2026-12-18
+
 ### Added
 - Check for updates in the Tekstitys menu: releases are signed for Sparkle and listed in an appcast, so the app can update itself. Off until the SPARKLE_ED_PRIVATE_KEY repository secret exists.
 - The accent colour follows the system's (System Settings on a Mac) and changes

@@ -59,6 +59,15 @@ def notes_for(changelog: str, version: str) -> list[str]:
     return items
 
 
+def require_notes(notes: list[str], version: str, is_tag: bool) -> None:
+    """A release without notes would show an empty update dialog."""
+    if is_tag and not notes:
+        raise SystemExit(
+            f"CHANGELOG.md has no entries under '## [v{version}]': move the "
+            "Unreleased entries under that heading before tagging"
+        )
+
+
 def build_appcast(
     *,
     version: str,
@@ -119,13 +128,15 @@ def main(argv: list[str]) -> int:
         os.unlink(key_file)
     signature, length = parse_sign_update(result.stdout)
     changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    notes = notes_for(changelog, version)
+    require_notes(notes, version, os.environ.get("GITHUB_REF_TYPE") == "tag")
     out.write_text(
         build_appcast(
             version=version,
             repo=os.environ.get("GITHUB_REPOSITORY", "ollisulopuisto/tekstitys"),
             length=length,
             signature=signature,
-            notes=notes_for(changelog, version),
+            notes=notes,
             pub_date=format_datetime(datetime.now(timezone.utc)),
             min_system="15.0",
         ),
