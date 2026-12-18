@@ -84,5 +84,37 @@ class KeyPolicyTests(unittest.TestCase):
         self.assertTrue(sa.check_signing_ready(public_key="abc", private_key="def"))
 
 
+class ReleaseWorkflowTests(unittest.TestCase):
+    """The pieces that, if one is dropped, ship an app that cannot update."""
+
+    def setUp(self):
+        self.text = (ROOT / ".github/workflows/release.yml").read_text()
+
+    def test_sparkle_is_downloaded_with_a_checksum_check(self):
+        self.assertIn("shasum -a 256 -c", self.text)
+        self.assertNotIn("Sparkle/releases/latest", self.text)
+
+    def test_the_generic_signing_loop_skips_the_framework(self):
+        self.assertIn("-path '*/Sparkle.framework' -prune", self.text)
+
+    def test_framework_is_signed_inside_out_before_the_app(self):
+        order = [
+            self.text.index(f'"$SPARKLE/Versions/B/{part}"')
+            if part
+            else self.text.index('"$SPARKLE"\n')
+            for part in ("Autoupdate", "Updater.app", "")
+        ]
+        app = self.text.index('--sign "$APPLE_SIGNING_IDENTITY" Tekstitys.app')
+        self.assertEqual(order, sorted(order))
+        self.assertLess(order[-1], app)
+
+    def test_appcast_is_signed_after_stapling_and_published(self):
+        self.assertLess(
+            self.text.index("xcrun stapler staple"),
+            self.text.index("scripts/sparkle_appcast.py"),
+        )
+        self.assertIn("pyside/dist/appcast.xml", self.text)
+
+
 if __name__ == "__main__":
     unittest.main()

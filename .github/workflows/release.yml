@@ -78,6 +78,25 @@ jobs:
         working-directory: pyside
         run: uv run --with pyinstaller pyinstaller tekstitys.spec --noconfirm
 
+      - name: Bundle Sparkle (in-app updates)
+        # Pinned version and checksum (packaging/sparkle/config.json): the
+        # updater runs with the app's own privileges, so it is never "latest".
+        run: |
+          set -euo pipefail
+          VERSION="$(python3 -c "import json;print(json.load(open('packaging/sparkle/config.json'))['sparkle_version'])")"
+          SHA256="$(python3 -c "import json;print(json.load(open('packaging/sparkle/config.json'))['sparkle_sha256'])")"
+          mkdir -p "$RUNNER_TEMP/sparkle"
+          curl -fsSL -o "$RUNNER_TEMP/sparkle.tar.xz" \
+            "https://github.com/sparkle-project/Sparkle/releases/download/$VERSION/Sparkle-$VERSION.tar.xz"
+          echo "$SHA256  $RUNNER_TEMP/sparkle.tar.xz" | shasum -a 256 -c -
+          tar -xf "$RUNNER_TEMP/sparkle.tar.xz" -C "$RUNNER_TEMP/sparkle"
+          # This app is not sandboxed: the XPC services are for sandboxed apps only.
+          rm -rf "$RUNNER_TEMP/sparkle/Sparkle.framework/Versions/B/XPCServices"
+          rm -f "$RUNNER_TEMP/sparkle/Sparkle.framework/XPCServices"
+          ditto "$RUNNER_TEMP/sparkle/Sparkle.framework" \
+            pyside/dist/Tekstitys.app/Contents/Frameworks/Sparkle.framework
+          echo "SIGN_UPDATE=$RUNNER_TEMP/sparkle/bin/sign_update" >> "$GITHUB_ENV"
+
       - name: Verify the bundle launches the editor as a foreground app
         # COLLECT/BUNDLE inherit `console` from the LAST EXE argument (the
         # console-mode CLI/worker), which would make PyInstaller write
@@ -139,7 +158,9 @@ jobs:
           ENT_DYLD="$GITHUB_WORKSPACE/scripts/entitlements-dyld-env.plist"
           ENT_LIBVAL="$GITHUB_WORKSPACE/scripts/entitlements-disable-library-validation.plist"
           # Sign nested Mach-O files first (deepest paths first), then the bundle itself.
-          find Tekstitys.app -type f -print0 | while IFS= read -r -d '' f; do
+          # Sparkle.framework is signed as a unit below (inner pieces first, then
+          # the framework): signing its files one by one breaks the framework seal.
+          find Tekstitys.app -path '*/Sparkle.framework' -prune -o -type f -print0 | while IFS= read -r -d '' f; do
             if file -b "$f" | grep -q 'Mach-O'; then
               printf '%s\t%s\n' "$(printf '%s' "$f" | awk -F/ '{print NF}')" "$f"
             fi
@@ -153,6 +174,10 @@ jobs:
               codesign --force --timestamp --options runtime --sign "$APPLE_SIGNING_IDENTITY" "$f"
             fi
           done
+          SPARKLE="Tekstitys.app/Contents/Frameworks/Sparkle.framework"
+          codesign --force --timestamp --options runtime --sign "$APPLE_SIGNING_IDENTITY" "$SPARKLE/Versions/B/Autoupdate"
+          codesign --force --timestamp --options runtime --sign "$APPLE_SIGNING_IDENTITY" "$SPARKLE/Versions/B/Updater.app"
+          codesign --force --timestamp --options runtime --sign "$APPLE_SIGNING_IDENTITY" "$SPARKLE"
           codesign --force --timestamp --options runtime --sign "$APPLE_SIGNING_IDENTITY" Tekstitys.app
           codesign --verify --deep --strict --verbose=2 Tekstitys.app
           # Guard: usage strings in Info.plist need matching signed entitlements.
@@ -208,6 +233,16 @@ jobs:
           xcrun stapler staple Tekstitys-macos-arm64.dmg
           xcrun stapler validate Tekstitys-macos-arm64.dmg
 
+      - name: Sign the update for Sparkle and write appcast.xml
+        # After stapling: stapling changes the DMG, and the signature covers its
+        # exact bytes. Skipped (with a notice) until a public key is configured;
+        # with a key configured, a missing secret fails the build.
+        env:
+          SPARKLE_ED_PRIVATE_KEY: ${{ secrets.SPARKLE_ED_PRIVATE_KEY }}
+        run: |
+          python3 scripts/sparkle_appcast.py \
+            pyside/dist/Tekstitys-macos-arm64.dmg "$SIGN_UPDATE" pyside/dist/appcast.xml
+
       - name: Remove signing keychain
         if: always()
         run: |
@@ -218,7 +253,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: Tekstitys-macos-arm64
-          path: pyside/dist/Tekstitys-macos-arm64.dmg
+          path: |
+            pyside/dist/Tekstitys-macos-arm64.dmg
+            pyside/dist/appcast.xml
 
   release:
     needs: [build, tests]
