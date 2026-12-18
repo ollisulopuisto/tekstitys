@@ -107,25 +107,58 @@ def test_config_points_at_this_repos_latest_release_appcast():
     )
 
 
-def test_public_key_is_empty_or_a_32_byte_ed25519_key():
-    import base64
-
-    key = CONFIG["public_ed_key"]
-    if key:
-        assert len(base64.b64decode(key, validate=True)) == 32
-
-
 @pytest.mark.parametrize("field", ["sparkle_version", "sparkle_sha256"])
 def test_sparkle_download_is_pinned(field):
     # The workflow downloads Sparkle: a version and its checksum, never "latest".
     value = CONFIG[field]
     if field == "sparkle_version":
-        assert value.count(".") == 2
+        # The version kuulas has built, notarised and loaded in a packaged app.
+        assert value == "2.6.4"
     else:
         assert len(value) == 64 and int(value, 16) >= 0
 
 
-def test_the_spec_adds_both_sparkle_keys_or_neither():
+def test_info_plist_keys_come_together_and_only_with_a_key():
+    import runpy
+
+    info = runpy.run_path(str(ROOT / "scripts/sparkle_info.py"))["sparkle_info"]
+    assert info("https://x/a.xml", "") == {}
+    good = "A" * 43 + "="  # 32 bytes of base64
+    keys = info("https://x/a.xml", good)
+    assert keys == {
+        "SUFeedURL": "https://x/a.xml",
+        "SUPublicEDKey": good,
+        "SUEnableAutomaticChecks": True,
+    }
+    with pytest.raises(SystemExit):
+        info("https://x/a.xml", "tooshort")
+
+
+def test_the_spec_uses_that_helper():
     spec = (ROOT / "pyside/tekstitys.spec").read_text()
-    assert "SUFeedURL" in spec and "SUPublicEDKey" in spec
-    assert "sparkle_info" in spec  # one dict, spread in together
+    assert "sparkle_info.py" in spec and "SPARKLE_PUBLIC_KEY" in spec
+
+
+def test_smoke_passes_when_sparkle_loads_even_without_a_key(tmp_path):
+    import plistlib
+
+    (tmp_path / "Contents/Frameworks/Sparkle.framework").mkdir(parents=True)
+    (tmp_path / "Contents/Info.plist").write_bytes(plistlib.dumps({}))
+    msg = updates.smoke(tmp_path, loader=lambda _p: FakeController)
+    assert "updates off" in msg
+
+
+def test_smoke_fails_when_the_framework_is_missing_or_does_not_load(tmp_path):
+    import plistlib
+
+    (tmp_path / "Contents").mkdir()
+    (tmp_path / "Contents/Info.plist").write_bytes(plistlib.dumps({}))
+    with pytest.raises(RuntimeError):
+        updates.smoke(tmp_path, loader=lambda _p: FakeController)
+    (tmp_path / "Contents/Frameworks/Sparkle.framework").mkdir(parents=True)
+
+    def broken(_p):
+        raise OSError("bad signature")
+
+    with pytest.raises(RuntimeError):
+        updates.smoke(tmp_path, loader=broken)

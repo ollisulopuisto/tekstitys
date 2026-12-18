@@ -73,15 +73,21 @@ class AppcastTests(unittest.TestCase):
 
 
 class KeyPolicyTests(unittest.TestCase):
-    def test_key_configured_but_secret_missing_fails_the_build(self):
-        with self.assertRaises(SystemExit):
-            sa.check_signing_ready(public_key="abc", private_key="")
+    def test_no_secret_means_no_appcast(self):
+        self.assertEqual(sa.private_key({}), "")
 
-    def test_no_key_configured_means_no_appcast_and_no_failure(self):
-        self.assertFalse(sa.check_signing_ready(public_key="", private_key=""))
+    def test_either_secret_name_works_the_owner_wide_name_first(self):
+        self.assertEqual(sa.private_key({"SPARKLE_PRIVATE_KEY": "b"}), "b")
+        self.assertEqual(
+            sa.private_key({"SPARKLE_ED_PRIVATE_KEY": "a", "SPARKLE_PRIVATE_KEY": "b"}),
+            "a",
+        )
 
-    def test_both_present_signs(self):
-        self.assertTrue(sa.check_signing_ready(public_key="abc", private_key="def"))
+    def test_the_key_is_never_committed(self):
+        import json
+
+        config = json.loads((ROOT / "packaging/sparkle/config.json").read_text())
+        self.assertNotIn("public_ed_key", config)
 
 
 class ReleaseWorkflowTests(unittest.TestCase):
@@ -96,6 +102,15 @@ class ReleaseWorkflowTests(unittest.TestCase):
 
     def test_the_generic_signing_loop_skips_the_framework(self):
         self.assertIn("-path '*/Sparkle.framework' -prune", self.text)
+
+    def test_public_key_is_derived_from_the_secret_before_the_build(self):
+        derive = self.text.index("sparkle_public_key.py")
+        build = self.text.index("pyinstaller tekstitys.spec")
+        self.assertLess(derive, build)
+        self.assertIn("secrets.SPARKLE_PRIVATE_KEY", self.text)  # fallback name
+
+    def test_signed_app_loads_sparkle(self):
+        self.assertIn("--updates-smoke", self.text)
 
     def test_framework_is_signed_inside_out_before_the_app(self):
         order = [
