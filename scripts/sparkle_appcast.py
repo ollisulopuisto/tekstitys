@@ -19,6 +19,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 from datetime import datetime, timezone
 from email.utils import format_datetime
 from pathlib import Path
@@ -109,14 +110,19 @@ def main(argv: list[str]) -> int:
     from bundle_version import bundle_version
 
     version = bundle_version(ROOT)
-    # The key goes in on stdin: never on a command line or the disk.
-    result = subprocess.run(
-        [str(sign_update), "--ed-key-file", "-", str(dmg)],
-        input=private_key,
-        capture_output=True,
-        text=True,
-        check=True,
-    )
+    # The key lives in a private temp file only while sign_update runs.
+    fd, key_file = tempfile.mkstemp()
+    try:
+        with os.fdopen(fd, "w") as handle:
+            handle.write(private_key)
+        result = subprocess.run(
+            [str(sign_update), "--ed-key-file", key_file, str(dmg)],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+    finally:
+        os.unlink(key_file)
     signature, length = parse_sign_update(result.stdout)
     changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
     out.write_text(
