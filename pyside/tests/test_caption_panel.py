@@ -148,7 +148,9 @@ def test_tab_badges_show_current_values(qtbot):
     panel = CaptionPanelWidget()
     qtbot.addWidget(panel)
 
-    assert "Oneliner" in panel.tab_bar.tabText(2)
+    # Preset names are long and cut every tab on a Mac, so Style has no badge
+    # (tests/test_labels_fit.py pins that the tabs fit).
+    assert panel.tab_bar.tabText(2) == "3 Style"
     assert "75%" in panel.tab_bar.tabText(3)
 
     panel.set_anchor_pct(15.0)
