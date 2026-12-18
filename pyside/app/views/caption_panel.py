@@ -229,6 +229,10 @@ class CaptionPanelWidget(QWidget):
             "5 Thumbnail",
         ):
             self.tab_bar.addTab(title)
+        # A tab label is never cut ("1 Trans…"): no eliding, no scroll arrows,
+        # and the panel is never narrower than its tabs (see _fit_tabs).
+        self.tab_bar.setElideMode(Qt.TextElideMode.ElideNone)
+        self.tab_bar.setUsesScrollButtons(False)
 
         # The strip under the tabs stays visible in every tab: which cue is
         # selected, and how many proofreading hits the transcript has.
@@ -800,10 +804,23 @@ class CaptionPanelWidget(QWidget):
 
     def _set_tab_badge(self, index: int, base: str, badge: str) -> None:
         self.tab_bar.setTabText(index, f"{base} \u00b7 {badge}" if badge else base)
+        self._fit_tabs()
+
+    def _fit_tabs(self) -> None:
+        """The panel is never narrower than its tabs need, in this font.
+
+        A Mac elides tab text instead of scrolling it, so a tab bar wider than
+        its panel cuts every label. The minimum is read from the tab bar itself,
+        so it follows the platform's font and any text a tab comes to carry."""
+        margins = self.layout().contentsMargins()
+        self.setMinimumWidth(
+            self.tab_bar.sizeHint().width() + margins.left() + margins.right()
+        )
 
     def _update_tab_badges(self) -> None:
-        """Value badges: the Style tab shows the preset, Position the anchor."""
-        self._set_tab_badge(2, "3 Style", self.combo_template.currentText().strip())
+        """A value badge on the Position tab shows the anchor. The Style tab
+        carries no badge: preset names are long and the preset is shown in the
+        tab itself."""
         self._set_tab_badge(3, "4 Position", f"{self.active_anchor_pct:.0f}%")
 
     def _update_color_buttons(self) -> None:
