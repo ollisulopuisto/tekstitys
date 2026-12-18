@@ -42,13 +42,21 @@ class DerivationTests(unittest.TestCase):
                 real_public(seed),
             )
 
-    def test_accepts_every_export_format(self):
+    def test_accepts_exactly_the_formats_sparkles_signer_accepts(self):
         seed = os.urandom(32)
         pub = real_public(seed)
-        for raw in (seed, seed + pub, seed + pub + pub):
+        for raw in (seed, seed + pub + pub):
             with self.subTest(length=len(raw)):
                 out = spk.public_key(base64.b64encode(raw).decode())
                 self.assertEqual(base64.b64decode(out), pub)
+
+    def test_rejects_what_sign_update_would_reject(self):
+        # Sparkle 2.6.4 (common_cli/secret.swift) takes 32 or 96 bytes. A 64-byte
+        # key would build a configured app that then fails to sign its update.
+        seed = os.urandom(32)
+        bad_length = base64.b64encode(seed + real_public(seed)).decode()
+        with self.assertRaises(SystemExit):
+            spk.public_key(bad_length)
 
     def test_rejects_anything_else(self):
         for bad in ("", "not base64!", base64.b64encode(b"x" * 31).decode()):
