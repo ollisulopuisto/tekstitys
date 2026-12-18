@@ -1,6 +1,5 @@
 {
   "feed_url": "https://github.com/ollisulopuisto/tekstitys/releases/latest/download/appcast.xml",
-  "public_ed_key": "",
-  "sparkle_version": "2.10.0",
-  "sparkle_sha256": "c2bf58aa8387266ac179357b1415d6f2635f044da8be41042af32425dae6da0c"
+  "sparkle_version": "2.6.4",
+  "sparkle_sha256": "50612a06038abc931f16011d7903b8326a362c1074dabccb718404ce8e585f0b"
 }

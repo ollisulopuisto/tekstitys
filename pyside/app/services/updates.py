@@ -83,6 +83,28 @@ class Updater:
             self._controller.checkForUpdates_(None)
 
 
+def smoke(
+    bundle: Path | None = None, loader: Callable[[Path], Any] = _load_sparkle
+) -> str:
+    """Release check (`Tekstitys --updates-smoke`): Sparkle is in the app and loads
+    with the app's signature. A framework the build dropped, or one macOS refuses
+    to load, would leave everyone on their version for good, unnoticed."""
+    bundle = bundle or _frozen_bundle()
+    if bundle is None:
+        raise RuntimeError("not a packaged macOS app")
+    framework = bundle / "Contents/Frameworks/Sparkle.framework"
+    if not framework.is_dir():
+        raise RuntimeError(f"Sparkle.framework is not in the app ({framework})")
+    try:
+        loader(framework)
+    except Exception as error:
+        raise RuntimeError(f"Sparkle does not load: {error}") from error
+    info = plistlib.loads((bundle / "Contents/Info.plist").read_bytes())
+    if configured(info):
+        return "Sparkle loads; update keys in Info.plist"
+    return "Sparkle loads; no update key (updates off)"
+
+
 _shared: Updater | None = None
 
 

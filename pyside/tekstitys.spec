@@ -29,16 +29,15 @@ bundle_version = runpy.run_path(str(repo_root / "scripts" / "bundle_version.py")
 ](repo_root)
 
 import json
+import os
 
 sparkle = json.loads((repo_root / "packaging" / "sparkle" / "config.json").read_text())
-# Both keys or neither: Sparkle cannot verify an update without the public key,
-# and the app shows the update command only when it finds both. The framework
-# itself is copied in by the release workflow.
-sparkle_info = (
-    {"SUFeedURL": sparkle["feed_url"], "SUPublicEDKey": sparkle["public_ed_key"]}
-    if sparkle["public_ed_key"]
-    else {}
-)
+# The public key is derived from the signing secret by the release workflow
+# (scripts/sparkle_public_key.py), never committed, so the key that signs an
+# update and the key the app checks can not drift. No secret: no Sparkle keys.
+sparkle_info = runpy.run_path(str(repo_root / "scripts" / "sparkle_info.py"))[
+    "sparkle_info"
+](sparkle["feed_url"], os.environ.get("SPARKLE_PUBLIC_KEY", ""))
 
 # (source, destination-relative-to-bundle-root) pairs. Destinations mirror
 # the dev checkout's own layout so nothing in core_client.py/fonts.py needs

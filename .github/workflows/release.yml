@@ -74,6 +74,23 @@ jobs:
           brew install libvoikko
           uv run python scripts/voikko/ci_collect_macos.py
 
+      - name: Derive the Sparkle public key from the signing secret
+        # The key that signs an update and the key the app checks it against
+        # come from one secret, so they cannot drift (a drift would make every
+        # update fail). Nothing is committed. No secret: the build still
+        # passes, without update support.
+        env:
+          SPARKLE_ED_PRIVATE_KEY: ${{ secrets.SPARKLE_ED_PRIVATE_KEY || secrets.SPARKLE_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "$SPARKLE_ED_PRIVATE_KEY" ]; then
+            echo "::warning::No SPARKLE_ED_PRIVATE_KEY secret: this build cannot update itself."
+            exit 0
+          fi
+          PUBLIC="$(printf '%s' "$SPARKLE_ED_PRIVATE_KEY" | python3 scripts/sparkle_public_key.py)"
+          echo "SPARKLE_PUBLIC_KEY=$PUBLIC" >> "$GITHUB_ENV"
+          echo "Sparkle: updates on, public key $PUBLIC"
+
       - name: Build Tekstitys.app
         working-directory: pyside
         run: uv run --with pyinstaller pyinstaller tekstitys.spec --noconfirm
@@ -198,6 +215,8 @@ jobs:
           # Exercise the actual signed GUI executable's embedded Python and
           # ctypes engine, not the source checkout or a Homebrew interpreter.
           pyside/dist/Tekstitys.app/Contents/MacOS/Tekstitys --proofreading-smoke
+          # Sparkle.framework is in the app and loads with its signature.
+          pyside/dist/Tekstitys.app/Contents/MacOS/Tekstitys --updates-smoke
           # whisper-cli must still find its bundled ggml dylibs when launched
           # the way the core launches it (DYLD_LIBRARY_PATH + restricted mode).
           WHISPER="pyside/dist/Tekstitys.app/Contents/Frameworks/rust/bin/whisper-cli-macos-arm64"
@@ -235,10 +254,9 @@ jobs:
 
       - name: Sign the update for Sparkle and write appcast.xml
         # After stapling: stapling changes the DMG, and the signature covers its
-        # exact bytes. Skipped (with a notice) until a public key is configured;
-        # with a key configured, a missing secret fails the build.
+        # exact bytes. Skipped with a warning when the secret is missing.
         env:
-          SPARKLE_ED_PRIVATE_KEY: ${{ secrets.SPARKLE_ED_PRIVATE_KEY }}
+          SPARKLE_ED_PRIVATE_KEY: ${{ secrets.SPARKLE_ED_PRIVATE_KEY || secrets.SPARKLE_PRIVATE_KEY }}
         run: |
           python3 scripts/sparkle_appcast.py \
             pyside/dist/Tekstitys-macos-arm64.dmg "$SIGN_UPDATE" pyside/dist/appcast.xml
