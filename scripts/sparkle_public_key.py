@@ -4,8 +4,9 @@
 The release builds read the private key from the repository secret and embed the public
 half in Info.plist (``SUPublicEDKey``), so the key that signs an update and the key the
 app checks it against can never drift apart, and nothing needs committing. Accepts the
-formats Sparkle's ``generate_keys -x`` has written: the 32-byte seed, libsodium's 64-byte
-secret key (seed + public) and the old 96-byte export (private + public). Prints nothing
+formats Sparkle's ``generate_keys -x`` has written: the 32-byte seed and the old 96-byte
+export (private + public), the two that Sparkle 2.6.4's own signer reads (a 64-byte
+libsodium key would build an app whose update could not be signed). Prints nothing
 of the private key. Pure Python (RFC 8032), so it runs on any runner without packages.
 """
 
@@ -72,12 +73,10 @@ def public_key(private_b64: str) -> str:
         raw = b""
     if len(raw) == 32:
         public = _from_seed(raw)
-    elif len(raw) in (64, 96):
+    elif len(raw) == 96:
         public = raw[-32:]
     else:
-        raise SystemExit(
-            "not a Sparkle private key (want base64 of 32, 64 or 96 bytes)"
-        )
+        raise SystemExit("not a Sparkle private key (want base64 of 32 or 96 bytes)")
     return base64.b64encode(public).decode()
 
 
