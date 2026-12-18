@@ -72,6 +72,21 @@ class AppcastTests(unittest.TestCase):
         self.assertEqual(sa.notes_for(text, "26.12.19.1"), [])
 
 
+class NotesPolicyTests(unittest.TestCase):
+    """An update dialog with no notes is what installed apps would show if the
+    changelog heading for a tag was forgotten (v26.12.13.1 shipped without one)."""
+
+    def test_a_tag_build_without_notes_fails(self):
+        with self.assertRaises(SystemExit):
+            sa.require_notes([], "26.12.19.1", is_tag=True)
+
+    def test_a_test_build_without_notes_is_fine(self):
+        sa.require_notes([], "26.12.19.1", is_tag=False)
+
+    def test_a_tag_build_with_notes_is_fine(self):
+        sa.require_notes(["one"], "26.12.19.1", is_tag=True)
+
+
 class KeyPolicyTests(unittest.TestCase):
     def test_no_secret_means_no_appcast(self):
         self.assertEqual(sa.private_key({}), "")
