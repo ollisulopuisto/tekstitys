@@ -126,6 +126,18 @@ class NotesRenderingTests(unittest.TestCase):
         )
         self.assertEqual(sa.notes_for(text, "26.12.19.1"), ["first wrapped", "second"])
 
+    def test_a_hash_without_a_space_is_text_not_a_heading(self):
+        text = (
+            "## [v26.12.19.1] - 2026-12-19\n"
+            "- See issue\n"
+            "  #42 for details.\n"
+            "### Added\n"
+            "- next\n"
+        )
+        self.assertEqual(
+            sa.notes_for(text, "26.12.19.1"), ["See issue #42 for details.", "next"]
+        )
+
     def test_code_is_recognised_before_bold(self):
         # `**` inside code is literal text, not a bold marker.
         out = sa._inline("use `**kwargs` here")
