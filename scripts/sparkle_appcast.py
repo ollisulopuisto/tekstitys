@@ -46,7 +46,9 @@ def parse_sign_update(output: str) -> tuple[str, int]:
 
 
 def notes_for(changelog: str, version: str) -> list[str]:
-    """The bullets under `## [vVERSION]`; empty when that release has no section."""
+    """The bullets under `## [vVERSION]`, each whole: a bullet wrapped over several
+    lines is joined, and an indented sub-bullet is an item of its own. Empty when
+    that release has no section."""
     items: list[str] = []
     inside = False
     for line in changelog.splitlines():
@@ -54,9 +56,26 @@ def notes_for(changelog: str, version: str) -> list[str]:
             if inside:
                 break
             inside = line.startswith(f"## [v{version}]")
-        elif inside and line.strip().startswith("- "):
-            items.append(line.strip()[2:])
+            continue
+        if not inside:
+            continue
+        text = line.strip()
+        if text.startswith("- "):
+            items.append(text[2:])
+        elif text.startswith("#"):
+            continue  # a "### Added" style heading ends the bullet before it
+        elif text and items and line.startswith((" ", "\t")):
+            items[-1] += " " + text  # a wrapped line of the bullet above
+        else:
+            continue
     return items
+
+
+def _inline(text: str) -> str:
+    """Escape, then the two inline marks the changelog uses: **bold** and `code`."""
+    text = html.escape(text)
+    text = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", text)
+    return re.sub(r"`([^`]+)`", r"<code>\1</code>", text)
 
 
 def require_notes(notes: list[str], version: str, is_tag: bool) -> None:
@@ -81,7 +100,7 @@ def build_appcast(
     if not signature:
         raise ValueError("An appcast item without a signature would be rejected")
     url = f"https://github.com/{repo}/releases/download/v{version}/{DMG_NAME}"
-    body = "".join(f"<li>{html.escape(n)}</li>" for n in notes)
+    body = "".join(f"<li>{_inline(n)}</li>" for n in notes)
     # CDATA cannot contain "]]>"; the notes are already HTML-escaped, so it never
     # appears raw, but split it defensively if escaping ever changes.
     description = (f"<ul>{body}</ul>" if body else "").replace("]]>", "]]]]><![CDATA[>")

@@ -113,9 +113,7 @@ class NotesRenderingTests(unittest.TestCase):
                         self.assertNotRegex(note, r"(?:\band|\bor|,|\bthe|\bto|\ba)$")
 
     def test_bold_and_code_render_and_stay_escaped(self):
-        xml = sa.build_appcast(
-            **{**ARGS, "notes": ["**Bold <x>.** and `a < b`"]}
-        )
+        xml = sa.build_appcast(**{**ARGS, "notes": ["**Bold <x>.** and `a < b`"]})
         desc = ET.fromstring(xml).find("channel/item/description").text
         self.assertIn("<b>Bold &lt;x&gt;.</b>", desc)
         self.assertIn("<code>a &lt; b</code>", desc)
