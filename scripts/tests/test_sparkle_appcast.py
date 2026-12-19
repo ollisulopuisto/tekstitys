@@ -112,6 +112,42 @@ class NotesRenderingTests(unittest.TestCase):
                     with self.subTest(version=version, note=note[:40]):
                         self.assertNotRegex(note, r"(?:\band|\bor|,|\bthe|\bto|\ba)$")
 
+    def test_a_heading_or_blank_line_ends_the_bullet_before_it(self):
+        text = (
+            "## [v26.12.19.1] - 2026-12-19\n"
+            "### Added\n"
+            "- first\n"
+            "  wrapped\n"
+            "\n"
+            "  stray indented text\n"
+            "### Changed\n"
+            "  indented before any bullet\n"
+            "- second\n"
+        )
+        self.assertEqual(
+            sa.notes_for(text, "26.12.19.1"), ["first wrapped", "second"]
+        )
+
+    def test_code_is_recognised_before_bold(self):
+        # `**` inside code is literal text, not a bold marker.
+        out = sa._inline("use `**kwargs` here")
+        self.assertEqual(out, "use <code>**kwargs</code> here")
+
+    def test_code_inside_bold_nests_properly(self):
+        out = sa._inline("**Run `tekstitys` now.**")
+        self.assertEqual(out, "<b>Run <code>tekstitys</code> now.</b>")
+
+    def test_every_combination_yields_well_formed_html(self):
+        pieces = ["**", "`", "a", " ", "<", "&", "**b**", "`c`"]
+        import itertools
+
+        for combo in itertools.product(pieces, repeat=4):
+            text = "".join(combo)
+            with self.subTest(text=text):
+                xml = sa.build_appcast(**{**ARGS, "notes": [text]})
+                desc = ET.fromstring(xml).find("channel/item/description").text
+                ET.fromstring(f"<r>{desc}</r>")  # tags balanced, nothing raw
+
     def test_bold_and_code_render_and_stay_escaped(self):
         xml = sa.build_appcast(**{**ARGS, "notes": ["**Bold <x>.** and `a < b`"]})
         desc = ET.fromstring(xml).find("channel/item/description").text
