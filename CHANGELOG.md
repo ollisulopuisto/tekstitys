@@ -7,6 +7,9 @@ and this project adheres to [Calendar Versioning](https://calver.org/) (`vYY.MM.
 
 ## [Unreleased]
 
+### Fixed
+- The update dialog shows each release note in full (it cut every wrapped bullet off after its first line) and renders bold and code.
+
 ## [v26.12.18.1] - 2026-12-18
 
 ### Added

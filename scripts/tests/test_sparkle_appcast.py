@@ -72,6 +72,99 @@ class AppcastTests(unittest.TestCase):
         self.assertEqual(sa.notes_for(text, "26.12.19.1"), [])
 
 
+class NotesRenderingTests(unittest.TestCase):
+    """The update dialog showed only the first line of each wrapped bullet."""
+
+    CHANGELOG = (
+        "## [v26.12.18.1] - 2026-12-18\n"
+        "### Added\n"
+        "- The accent colour follows the system's\n"
+        "  (System Settings on a Mac) and changes\n"
+        "  while the app runs.\n"
+        "- **Command palette (Cmd+K).** Type to jump\n"
+        "  to a caption, e.g. `Save`.\n"
+        "  - nested detail\n"
+        "\n"
+        "## [v26.12.13.1] - 2026-12-13\n- old\n"
+    )
+
+    def test_wrapped_bullets_keep_all_their_lines(self):
+        notes = sa.notes_for(self.CHANGELOG, "26.12.18.1")
+        self.assertEqual(
+            notes[0],
+            "The accent colour follows the system's (System Settings on a Mac) "
+            "and changes while the app runs.",
+        )
+
+    def test_nested_bullets_become_their_own_items(self):
+        notes = sa.notes_for(self.CHANGELOG, "26.12.18.1")
+        self.assertEqual(notes[-1], "nested detail")
+        self.assertEqual(len(notes), 3)
+
+    def test_no_note_in_the_real_changelog_ends_mid_sentence(self):
+        # Class guard: any wrapped bullet in any release must be whole. A bullet
+        # that is a proper sentence ends in punctuation, not mid-clause.
+        text = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+        for line in text.splitlines():
+            if line.startswith("## [v"):
+                version = line[len("## [v") :].split("]")[0]
+                for note in sa.notes_for(text, version):
+                    with self.subTest(version=version, note=note[:40]):
+                        self.assertNotRegex(note, r"(?:\band|\bor|,|\bthe|\bto|\ba)$")
+
+    def test_a_heading_or_blank_line_ends_the_bullet_before_it(self):
+        text = (
+            "## [v26.12.19.1] - 2026-12-19\n"
+            "### Added\n"
+            "- first\n"
+            "  wrapped\n"
+            "\n"
+            "  stray indented text\n"
+            "### Changed\n"
+            "  indented before any bullet\n"
+            "- second\n"
+        )
+        self.assertEqual(sa.notes_for(text, "26.12.19.1"), ["first wrapped", "second"])
+
+    def test_a_hash_without_a_space_is_text_not_a_heading(self):
+        text = (
+            "## [v26.12.19.1] - 2026-12-19\n"
+            "- See issue\n"
+            "  #42 for details.\n"
+            "### Added\n"
+            "- next\n"
+        )
+        self.assertEqual(
+            sa.notes_for(text, "26.12.19.1"), ["See issue #42 for details.", "next"]
+        )
+
+    def test_code_is_recognised_before_bold(self):
+        # `**` inside code is literal text, not a bold marker.
+        out = sa._inline("use `**kwargs` here")
+        self.assertEqual(out, "use <code>**kwargs</code> here")
+
+    def test_code_inside_bold_nests_properly(self):
+        out = sa._inline("**Run `tekstitys` now.**")
+        self.assertEqual(out, "<b>Run <code>tekstitys</code> now.</b>")
+
+    def test_every_combination_yields_well_formed_html(self):
+        pieces = ["**", "`", "a", " ", "<", "&", "**b**", "`c`"]
+        import itertools
+
+        for combo in itertools.product(pieces, repeat=4):
+            text = "".join(combo)
+            with self.subTest(text=text):
+                xml = sa.build_appcast(**{**ARGS, "notes": [text]})
+                desc = ET.fromstring(xml).find("channel/item/description").text
+                ET.fromstring(f"<r>{desc}</r>")  # tags balanced, nothing raw
+
+    def test_bold_and_code_render_and_stay_escaped(self):
+        xml = sa.build_appcast(**{**ARGS, "notes": ["**Bold <x>.** and `a < b`"]})
+        desc = ET.fromstring(xml).find("channel/item/description").text
+        self.assertIn("<b>Bold &lt;x&gt;.</b>", desc)
+        self.assertIn("<code>a &lt; b</code>", desc)
+
+
 class NotesPolicyTests(unittest.TestCase):
     """An update dialog with no notes is what installed apps would show if the
     changelog heading for a tag was forgotten (v26.12.13.1 shipped without one)."""
