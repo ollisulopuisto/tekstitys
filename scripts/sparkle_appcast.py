@@ -45,6 +45,10 @@ def parse_sign_update(output: str) -> tuple[str, int]:
     return sig.group(1), int(length.group(1))
 
 
+# A markdown heading: hashes, then a space or the end of the line (`#42` is text).
+_HEADING = re.compile(r"#{1,6}(\s|$)")
+
+
 def notes_for(changelog: str, version: str) -> list[str]:
     """The bullets under `## [vVERSION]`, each whole: a bullet wrapped over several
     lines is joined, and an indented sub-bullet is an item of its own. A blank line
@@ -65,7 +69,7 @@ def notes_for(changelog: str, version: str) -> list[str]:
         if text.startswith("- "):
             items.append(text[2:])
             open_bullet = True
-        elif text and not text.startswith("#") and open_bullet and line[0] in " \t":
+        elif text and not _HEADING.match(text) and open_bullet and line[0] in " \t":
             items[-1] += " " + text  # a wrapped line of the bullet above
         else:
             open_bullet = False
