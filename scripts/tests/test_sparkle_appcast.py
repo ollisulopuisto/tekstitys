@@ -124,9 +124,7 @@ class NotesRenderingTests(unittest.TestCase):
             "  indented before any bullet\n"
             "- second\n"
         )
-        self.assertEqual(
-            sa.notes_for(text, "26.12.19.1"), ["first wrapped", "second"]
-        )
+        self.assertEqual(sa.notes_for(text, "26.12.19.1"), ["first wrapped", "second"])
 
     def test_code_is_recognised_before_bold(self):
         # `**` inside code is literal text, not a bold marker.

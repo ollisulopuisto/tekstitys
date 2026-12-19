@@ -47,35 +47,46 @@ def parse_sign_update(output: str) -> tuple[str, int]:
 
 def notes_for(changelog: str, version: str) -> list[str]:
     """The bullets under `## [vVERSION]`, each whole: a bullet wrapped over several
-    lines is joined, and an indented sub-bullet is an item of its own. Empty when
-    that release has no section."""
+    lines is joined, and an indented sub-bullet is an item of its own. A blank line
+    or a heading ends the bullet before it. Empty when that release has no section."""
     items: list[str] = []
     inside = False
+    open_bullet = False  # the last line was a bullet or a wrapped line of one
     for line in changelog.splitlines():
         if line.startswith("## "):
             if inside:
                 break
             inside = line.startswith(f"## [v{version}]")
+            open_bullet = False
             continue
         if not inside:
             continue
         text = line.strip()
         if text.startswith("- "):
             items.append(text[2:])
-        elif text.startswith("#"):
-            continue  # a "### Added" style heading ends the bullet before it
-        elif text and items and line.startswith((" ", "\t")):
+            open_bullet = True
+        elif text and not text.startswith("#") and open_bullet and line[0] in " \t":
             items[-1] += " " + text  # a wrapped line of the bullet above
         else:
-            continue
+            open_bullet = False
     return items
 
 
 def _inline(text: str) -> str:
-    """Escape, then the two inline marks the changelog uses: **bold** and `code`."""
+    """Escape, then the two inline marks the changelog uses. Code spans are taken
+    out first (their contents are literal, `**` included) and put back last, so
+    bold around code nests and the tags are always balanced."""
+    text = text.replace("\x00", "")  # the placeholder byte
+    spans: list[str] = []
+
+    def stash(match: re.Match) -> str:
+        spans.append(f"<code>{html.escape(match.group(1))}</code>")
+        return f"\x00{len(spans) - 1}\x00"
+
+    text = re.sub(r"`([^`]+)`", stash, text)
     text = html.escape(text)
     text = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", text)
-    return re.sub(r"`([^`]+)`", r"<code>\1</code>", text)
+    return re.sub(r"\x00(\d+)\x00", lambda m: spans[int(m.group(1))], text)
 
 
 def require_notes(notes: list[str], version: str, is_tag: bool) -> None:
