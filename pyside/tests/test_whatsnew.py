@@ -61,3 +61,83 @@ def test_changelog_path_finds_repo_root_and_parses():
     entries = whatsnew.parse_changelog(path.read_text(encoding="utf-8"))
     assert entries, "the real CHANGELOG.md must yield at least one entry"
     assert all(v.startswith("v") for v, _ in entries)
+
+
+WRAPPED = """## [v26.12.22.1] - 2026-12-22
+### Fixed
+- The notes were cut off
+  after the first line; see
+  #112 and `**kwargs`.
+
+## [v26.12.18.1] - 2026-12-18
+- **Bold lead.** Older
+  change
+"""
+
+
+def test_a_wrapped_bullet_keeps_all_its_lines():
+    entries = whatsnew.parse_changelog(WRAPPED)
+    assert entries[0][1] == [
+        "The notes were cut off after the first line; see #112 and `**kwargs`."
+    ]
+
+
+def test_the_app_and_the_update_window_show_the_same_notes(qtbot):
+    """One reader for both: the update window's was fixed (#112) while the app's
+    own copy went on cutting every note short."""
+    import sys
+
+    from app.views.main_window import MainWindow
+
+    path = whatsnew.changelog_path()
+    sys.path.insert(0, str(path.parent / "scripts"))
+    import sparkle_appcast
+
+    text = path.read_text(encoding="utf-8")
+    window = MainWindow()
+    qtbot.addWidget(window)
+    for source in (text, WRAPPED):
+        for version, items in whatsnew.parse_changelog(source):
+            assert sparkle_appcast.notes_for(source, version[1:]) == items
+            shown = window._whats_new_html([(version, items)])
+            for item in items:
+                assert f"<li>{whatsnew.note_html(item)}</li>" in shown
+
+
+def test_the_whole_history_fits_the_screen_and_scrolls(qtbot):
+    """A message box grows with its text: the history made one 17,000 px tall,
+    with its button off the screen."""
+    from PySide6.QtWidgets import QDialogButtonBox, QTextBrowser
+
+    from app.views.main_window import MainWindow
+    from app.views.whats_new_dialog import WhatsNewDialog
+
+    window = MainWindow()
+    qtbot.addWidget(window)
+    window.show_whats_new()
+    dialog = window.findChildren(WhatsNewDialog)[-1]
+    qtbot.waitUntil(dialog.isVisible)
+    assert dialog.height() <= dialog.screen().availableGeometry().height()
+    notes = dialog.findChild(QTextBrowser)
+    assert notes.verticalScrollBar().maximum() > 0
+    button = dialog.findChild(QDialogButtonBox)
+    assert dialog.rect().contains(button.geometry())
+    text = notes.toPlainText()
+    for version, items in window._whats_new_entries():
+        assert not items or version in text
+
+
+def test_startup_shows_unseen_notes_once(qtbot):
+    from PySide6.QtCore import QSettings
+
+    from app.views.main_window import MainWindow
+    from app.views.whats_new_dialog import WhatsNewDialog
+
+    window = MainWindow()
+    qtbot.addWidget(window)
+    QSettings().remove(whatsnew.QSETTINGS_KEY)
+    window._maybe_show_whats_new()
+    first = len(window.findChildren(WhatsNewDialog))
+    window._maybe_show_whats_new()
+    assert first == 1
+    assert len(window.findChildren(WhatsNewDialog)) == 1

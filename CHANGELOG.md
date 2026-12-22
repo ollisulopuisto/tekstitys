@@ -7,8 +7,14 @@ and this project adheres to [Calendar Versioning](https://calver.org/) (`vYY.MM.
 
 ## [Unreleased]
 
+## [v26.12.22.1] - 2026-12-22
+
 ### Fixed
-- The update dialog shows each release note in full (it cut every wrapped bullet off after its first line) and renders bold and code.
+- Release notes are shown in full, both in the update window and in What's New.
+  Every note longer than one line used to stop mid-sentence. Bold and code are
+  shown as such.
+- What's New opens in a window that scrolls. It used to grow with its text, so
+  the full history ran far past the bottom of the screen.
 
 ## [v26.12.18.1] - 2026-12-18
 

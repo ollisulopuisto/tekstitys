@@ -1,6 +1,9 @@
 """Leave nothing running between tests: no windows, no timers, no pool jobs."""
 
-from PySide6.QtCore import QCoreApplication, QEvent, QThreadPool
+import threading
+import time
+
+from PySide6.QtCore import QCoreApplication, QEvent, QThreadPool, QTimer
 from PySide6.QtWidgets import QApplication
 from shiboken6 import isValid
 
@@ -22,6 +25,27 @@ def drain(timeout_ms: int = DRAIN_TIMEOUT_MS) -> None:
         )
 
 
+# Threads that outlived the wait after their own test. To the next test they look
+# like they were always there, so they are remembered here until they end.
+_survivors: set = set()
+
+
+def join_threads(before: set, timeout_s: float = 5.0) -> list:
+    """Wait for the threads a test started; return those still running, with any
+    still running from earlier tests (not waited for again).
+
+    A thread that signals its window crashes the interpreter if the window is
+    deleted at that moment, so windows are deleted only when none is left."""
+    deadline = time.monotonic() + timeout_s
+    started = [t for t in threading.enumerate() if t not in before]
+    for thread in started:
+        thread.join(max(0.0, deadline - time.monotonic()))
+    alive = {t for t in _survivors.union(started) if t.is_alive()}
+    _survivors.clear()
+    _survivors.update(alive)
+    return list(alive)
+
+
 def destroy_windows() -> None:
     """Really delete the windows a test left, and with them their timers.
 
@@ -34,3 +58,21 @@ def destroy_windows() -> None:
         if isValid(widget) and widget.parent() is None:
             widget.deleteLater()
     QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete.value)
+
+
+def stop_timers() -> None:
+    """The fallback when a window must stay: at least nothing in it starts work."""
+    if not isinstance(QApplication.instance(), QApplication):
+        return
+    for widget in QApplication.topLevelWidgets():
+        for timer in widget.findChildren(QTimer):
+            timer.stop()
+
+
+def clean_up(before: set, timeout_s: float = 5.0) -> None:
+    """After a test: end its threads, delete its windows, empty the pool."""
+    if join_threads(before, timeout_s):
+        stop_timers()
+    else:
+        destroy_windows()
+    drain()

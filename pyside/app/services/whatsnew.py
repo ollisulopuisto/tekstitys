@@ -6,6 +6,7 @@
 # second source.
 from __future__ import annotations
 
+import html
 import plistlib
 import re
 from pathlib import Path
@@ -15,6 +16,9 @@ from pathlib import Path
 _HEADING = re.compile(
     r"^## \[(v\d{2}\.\d{2}\.\d{2}\.\d+)\](?: - (\d{4}-\d{2}-\d{2}))?\s*$"
 )
+
+# A markdown heading: hashes, then a space or the end of the line (`#42` is text).
+_ANY_HEADING = re.compile(r"#{1,6}(\s|$)")
 
 # Remembered between launches so the dialog opens only when a version the
 # user has not been shown yet appears (first launch of the current version
@@ -36,11 +40,16 @@ def changelog_path() -> Path | None:
 def parse_changelog(text: str) -> list[tuple[str, list[str]]]:
     """[(version, [change, ...])] newest first, from `## [vYY.MM.DD.N]`
     headings. [Unreleased] and ### section headers are skipped; bullets are
-    kept, nested bullets flattened; non-bullet lines are skipped."""
+    kept whole (a bullet wrapped over several indented lines is joined), nested
+    bullets flattened; other lines are skipped, and a blank line or a heading
+    ends the bullet before it. The Sparkle appcast reads its notes here too
+    (scripts/sparkle_appcast.py)."""
     entries: list[tuple[str, list[str]]] = []
     version: str | None = None
     items: list[str] = []
+    open_bullet = False  # the last line was a bullet or a wrapped line of one
     for line in text.splitlines():
+        was_open, open_bullet = open_bullet, False
         heading = _HEADING.match(line)
         if heading:
             if version:
@@ -56,9 +65,35 @@ def parse_changelog(text: str) -> list[tuple[str, list[str]]]:
             stripped = line.strip()
             if stripped.startswith("- "):
                 items.append(stripped[2:])
+                open_bullet = True
+            elif (
+                was_open
+                and stripped
+                and line[0] in " \t"
+                and not _ANY_HEADING.match(stripped)
+            ):
+                items[-1] += " " + stripped
+                open_bullet = True
     if version:
         entries.append((version, items))
     return entries
+
+
+def note_html(text: str) -> str:
+    """Escape, then the two inline marks the changelog uses. Code spans are taken
+    out first (their contents are literal, `**` included) and put back last, so
+    bold around code nests and the tags are always balanced."""
+    text = text.replace("\x00", "")  # the placeholder byte
+    spans: list[str] = []
+
+    def stash(match: re.Match) -> str:
+        spans.append(f"<code>{html.escape(match.group(1))}</code>")
+        return f"\x00{len(spans) - 1}\x00"
+
+    text = re.sub(r"`([^`]+)`", stash, text)
+    text = html.escape(text)
+    text = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", text)
+    return re.sub(r"\x00(\d+)\x00", lambda m: spans[int(m.group(1))], text)
 
 
 def current_version(entries: list[tuple[str, list[str]]]) -> str | None:

@@ -140,11 +140,11 @@ class NotesRenderingTests(unittest.TestCase):
 
     def test_code_is_recognised_before_bold(self):
         # `**` inside code is literal text, not a bold marker.
-        out = sa._inline("use `**kwargs` here")
+        out = sa.whatsnew.note_html("use `**kwargs` here")
         self.assertEqual(out, "use <code>**kwargs</code> here")
 
     def test_code_inside_bold_nests_properly(self):
-        out = sa._inline("**Run `tekstitys` now.**")
+        out = sa.whatsnew.note_html("**Run `tekstitys` now.**")
         self.assertEqual(out, "<b>Run <code>tekstitys</code> now.</b>")
 
     def test_every_combination_yields_well_formed_html(self):
