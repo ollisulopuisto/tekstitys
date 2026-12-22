@@ -71,6 +71,40 @@ def test_the_previous_windows_proofreader_starts_nothing(qtbot, monkeypatch):
     assert started == []
 
 
+slow_thread = []
+
+
+def test_leaves_a_thread_that_will_report_to_its_window(qtbot):
+    """Deleting a window under a thread that signals it crashes the interpreter
+    (seen with the b-roll dialog's thumbnail threads)."""
+    import threading
+
+    thread = threading.Thread(target=time.sleep, args=(0.3,), daemon=True)
+    slow_thread.append(thread)
+    thread.start()
+
+
+def test_the_previous_tests_thread_has_ended():
+    assert not slow_thread[0].is_alive()
+
+
+def test_windows_are_kept_when_a_thread_outlives_the_wait(qtbot):
+    """Better a leftover window than a crash of the whole run."""
+    import threading
+
+    from pool_guard import join_threads
+
+    release = threading.Event()
+    before = set(threading.enumerate())
+    thread = threading.Thread(target=release.wait, args=(5,), daemon=True)
+    thread.start()
+    try:
+        assert join_threads(before, timeout_s=0.05) == [thread]
+    finally:
+        release.set()
+        thread.join(5)
+
+
 def test_a_job_that_never_ends_fails_the_drain_instead_of_hanging():
     """The guard must report a stuck job, not stall the whole suite."""
     import threading
