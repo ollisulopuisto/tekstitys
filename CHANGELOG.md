@@ -7,6 +7,8 @@ and this project adheres to [Calendar Versioning](https://calver.org/) (`vYY.MM.
 
 ## [Unreleased]
 
+## [v26.12.23.1] - 2026-12-23
+
 ### Changed
 - The Render button is exactly your Mac's accent colour, with black or white
   text, whichever reads better. Lines, sliders and focus rings use a lighter or

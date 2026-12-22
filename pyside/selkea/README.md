@@ -1,7 +1,7 @@
 # Selkeä
 
 `tokens.json` is a copy of `project/tokens.json` in the Selkeä design system,
-taken on 2026-12-22 (artifact version `1797980197-1233`). Never edit it here.
+taken on 2026-12-22 (artifact version `1797980616-eff3`). Never edit it here.
 
 To take a newer version: replace the file, run
 `python3 scripts/gen_selkea_tokens.py`, update the date and version above, and
