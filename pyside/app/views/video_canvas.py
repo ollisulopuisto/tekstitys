@@ -451,7 +451,7 @@ class VideoCanvasWidget(QWidget):
             badge_text = f"{self.anchor_y_pct:.1f}%"
             painter.setFont(self._badge_font)
             painter.setPen(Qt.PenStyle.NoPen)
-            painter.setBrush(QColor(theme.token("accent")))
+            painter.setBrush(QColor(theme.token("accent_fill")))
             badge_rect = QRectF(
                 canvas_rect.left() + 16,
                 max(canvas_rect.top() + 8, anchor_y - 22),
@@ -460,7 +460,7 @@ class VideoCanvasWidget(QWidget):
             )
             painter.drawRoundedRect(badge_rect, 4, 4)
 
-            painter.setPen(QColor(theme.token("text_on_accent")))
+            painter.setPen(QColor(theme.token("text_on_accent_fill")))
             painter.drawText(badge_rect, Qt.AlignmentFlag.AlignCenter, badge_text)
 
         # 5. The caption: the renderer's own pixels, or none yet. A dragged

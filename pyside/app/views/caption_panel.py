@@ -49,16 +49,14 @@ from app.services.preset_manager import PresetManager
 from app.services.proofreading import Cue
 from app.services.proofreading_worker import Proofreader
 from app import theme
+from app.views.video_canvas import SAFE_PLATFORMS
 from app.views.tile_buttons import SMALL_QSS, set_icon, tile
 from app.views.wrapped_text import WrappedText
-
-SPELL_ERROR_COLOR = "#f87171"
-
 
 NUDGE_MS = 100
 
 COL_START, COL_END, COL_DURATION, COL_TEXT = range(4)
-FLAG_COLORS = {"short": "#f87171", "long": "#fbbf24"}
+FLAG_TOKENS = {"short": "danger_text", "long": "warn_text"}
 TIMING_NOTES = {
     "short": "too fast for its text: lengthen the cue or shorten the text",
     "long": "too slow for its text: it lingers on the screen",
@@ -120,17 +118,12 @@ class SpellCheckDelegate(QStyledItemDelegate):
         top = rect.top() + (rect.height() - wrapped.height) / 2
 
         painter.save()
-        pen = QPen(QColor(SPELL_ERROR_COLOR))
+        pen = QPen(QColor(theme.token("proof_spelling")))
         pen.setWidthF(1.4)
         painter.setPen(pen)
         painter.setRenderHint(painter.RenderHint.Antialiasing, True)
         for issue in spans:
-            color = {
-                "spelling": SPELL_ERROR_COLOR,
-                "grammar": "#fbbf24",
-                "style": "#60a5fa",
-            }[issue.category]
-            pen.setColor(QColor(color))
+            pen.setColor(QColor(theme.token(f"proof_{issue.category}")))
             pen.setStyle(
                 Qt.PenStyle.DotLine
                 if issue.category == "style"
@@ -564,7 +557,7 @@ class CaptionPanelWidget(QWidget):
         self.lbl_anchor_value = QLabel("75.0%")
         theme.style(
             self.lbl_anchor_value,
-            "font-weight: bold; font-size: 11px; color: $accent_text;",
+            "font-weight: 600; font-size: 11px; color: $accent_text;",
         )
         pos_header.addWidget(
             self.lbl_anchor_value, 0, 2, alignment=Qt.AlignmentFlag.AlignRight
@@ -770,12 +763,20 @@ class CaptionPanelWidget(QWidget):
 
         self._update_strip()
         self._update_tab_badges()
+        theme.signals.changed.connect(self._recolour)
         # Edit is the home tab: a transcript is edited more often than made.
         self.tab_bar.setCurrentIndex(1)
 
     def add_thumbnail_tab(self, widget: QWidget) -> None:
         """The thumbnail panel lives in the last tab of the guided flow."""
         self._page_thumbnail.layout().addWidget(widget)
+
+    def _recolour(self) -> None:
+        """What is coloured outside a stylesheet, again in the new theme."""
+        self._update_strip()
+        for row in range(min(self.cue_table.rowCount(), len(self.segments))):
+            self._refresh_duration_cell(row)
+        self.cue_table.viewport().update()
 
     def _update_strip(self) -> None:
         """Selected cue timing + proofreading counts, visible in every tab."""
@@ -792,12 +793,11 @@ class CaptionPanelWidget(QWidget):
             for issue in row:
                 counts[issue.category] = counts.get(issue.category, 0) + 1
         html = selected
-        colors = {"spelling": "#ef4444", "grammar": "#f59e0b", "style": "#3b82f6"}
         for category in ("spelling", "grammar", "style"):
             count = counts.get(category, 0)
             if count:
                 html += (
-                    f' &nbsp; <span style="color:{colors[category]}">\u25cf</span>'
+                    f' &nbsp; <span style="color:{theme.token("proof_" + category)}">\u25cf</span>'
                     f" {count} {category}"
                 )
         self.strip_label.setText(html)
@@ -827,12 +827,12 @@ class CaptionPanelWidget(QWidget):
         tc = self.current_style.text_color
         theme.style(
             self.btn_text_color,
-            f"background-color: {tc}; color: {'#000000' if tc.lower() in ('#ffffff', '#ffff00', '#eaeaea') else '#ffffff'}; font-weight: bold; border-radius: {theme.px('sm')};",
+            f"background-color: {tc}; color: {theme.ink_on(tc)}; font-weight: 600; border-radius: {theme.px('sm')};",
         )
         hc = self.current_style.highlight_color
         theme.style(
             self.btn_hi_color,
-            f"background-color: {hc}; color: {'#000000' if hc.lower() in ('#ffffff', '#ffff00', '#7ef1c5', '#00f924') else '#ffffff'}; font-weight: bold; border-radius: {theme.px('sm')};",
+            f"background-color: {hc}; color: {theme.ink_on(hc)}; font-weight: 600; border-radius: {theme.px('sm')};",
         )
 
     def _rebuild_template_combo(self) -> None:
@@ -1451,7 +1451,7 @@ class CaptionPanelWidget(QWidget):
         cell.setText(f"{(seg.end_ms - seg.start_ms) / 1000:.2f} s")
         flag = timing_flag(seg)
         if flag:
-            cell.setForeground(QColor(FLAG_COLORS[flag]))
+            cell.setForeground(QColor(theme.token(FLAG_TOKENS[flag])))
         else:
             cell.setData(Qt.ItemDataRole.ForegroundRole, None)
         cps = chars_per_second(seg)
@@ -1541,7 +1541,6 @@ class CaptionPanelWidget(QWidget):
         self.safe_platforms_changed.emit(set(self.active_safe_platforms))
 
     def _update_safe_button_styles(self) -> None:
-        colors = {"tiktok": "#22d3ee", "reels": "#e879f9", "shorts": "#fb923c"}
         buttons = {
             "tiktok": self.btn_safe_tiktok,
             "reels": self.btn_safe_reels,
@@ -1550,13 +1549,13 @@ class CaptionPanelWidget(QWidget):
         for plat_id, btn in buttons.items():
             is_active = plat_id in self.active_safe_platforms
             btn.setChecked(is_active)
-            c = colors[plat_id]
+            c = SAFE_PLATFORMS[plat_id].color
             if is_active:
                 theme.style(
                     btn,
-                    f"QPushButton {{ font-size: 11px; font-weight: bold; padding: 2px 8px; border-radius: {theme.px('sm')}; "
-                    f"border: 1px solid {c}; background-color: {c}33; color: {c}; }} "
-                    f"QPushButton:hover {{ background-color: {c}55; }}",
+                    f"QPushButton {{ font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: {theme.px('sm')}; "
+                    f"border: 1px solid {c}; background-color: {theme.rgba(c, 0.2)}; color: $text; }} "
+                    f"QPushButton:hover {{ background-color: {theme.rgba(c, 0.33)}; }}",
                 )
             else:
                 theme.style(

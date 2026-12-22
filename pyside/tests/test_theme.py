@@ -248,6 +248,25 @@ def test_the_main_window_follows_the_scheme(system_scheme, qtbot):
     assert light["surface_app"] not in window.styleSheet()
 
 
+def test_a_length_flag_follows_the_scheme(system_scheme, qtbot):
+    """A colour set on a table cell is not in a stylesheet, so nothing restyles
+    it for free."""
+    from app.models.captions import CaptionSegment
+    from app.views.caption_panel import COL_DURATION
+
+    system_scheme("dark")
+    window = MainWindow()
+    qtbot.addWidget(window)
+    window.set_caption_segments(
+        [CaptionSegment(start_ms=0, end_ms=200, text="far too many words for this")]
+    )
+    cell = window.caption_panel.cue_table.item(0, COL_DURATION)
+    for scheme in ("dark", "light"):
+        system_scheme(scheme)
+        shown = cell.foreground().color().name()
+        assert shown == theme.COLORS[scheme]["danger_text"]
+
+
 # The neutrals the app used before Selkeä's tokens, plus two stray greys.
 OLD_NEUTRALS = re.compile(
     r"#(?:0f0f11|18181b|1c1c1f|1f1f23|27272a|3f3f46|52525b|71717a|a1a1aa|"
@@ -303,9 +322,18 @@ def test_no_stylesheet_adds_opacity_after_a_hex_colour():
     offenders = [
         f"{path.relative_to(APP)}:{n}"
         for path, n, line in _app_lines()
-        if re.search(
-            r"color:\s*(?:\{\w+\}|\$\w+|#[0-9a-fA-F]{6})[0-9a-fA-F]{2}\b", line
-        )
+        if re.search(r"\{\w+\}[0-9a-fA-F]{2}\b|#[0-9a-fA-F]{8}\b", line)
+    ]
+    assert offenders == []
+
+
+def test_no_stylesheet_uses_the_pill_radius():
+    """Qt draws square corners when a radius is over half the element's size, so
+    999px does the opposite of what it says. A round handle names its radius."""
+    offenders = [
+        f"{path.relative_to(APP)}:{n}"
+        for path, n, line in _app_lines()
+        if "radius_pill" in line
     ]
     assert offenders == []
 

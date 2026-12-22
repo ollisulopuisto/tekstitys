@@ -7,6 +7,18 @@ and this project adheres to [Calendar Versioning](https://calver.org/) (`vYY.MM.
 
 ## [Unreleased]
 
+### Changed
+- The Render button is exactly your Mac's accent colour, with black or white
+  text, whichever reads better. Lines, sliders and focus rings use a lighter or
+  darker shade of it, so a yellow or green accent can be seen on a light window.
+
+### Fixed
+- An active safe-zone button (TikTok, Reels, Shorts) has the same colour as its
+  zones on the video, and its text reads in light mode.
+- Length warnings and proofreading marks can be read in light mode, and a
+  spelling mistake is the same red in the text and in the count.
+- The position slider's handle is round.
+
 ## [v26.12.22.1] - 2026-12-22
 
 ### Fixed

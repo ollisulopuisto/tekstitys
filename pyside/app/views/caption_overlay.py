@@ -106,11 +106,11 @@ class CaptionOverlayWidget(QWidget):
             badge_font = QFont("Helvetica Neue", 10, QFont.Weight.Bold)
             painter.setFont(badge_font)
             painter.setPen(Qt.PenStyle.NoPen)
-            painter.setBrush(QColor(theme.token("accent")))
+            painter.setBrush(QColor(theme.token("accent_fill")))
             badge_rect = QRectF(16, max(8, anchor_y - 22), 52, 20)
             painter.drawRoundedRect(badge_rect, 4, 4)
 
-            painter.setPen(QColor(theme.token("text_on_accent")))
+            painter.setPen(QColor(theme.token("text_on_accent_fill")))
             painter.drawText(badge_rect, Qt.AlignmentFlag.AlignCenter, badge_text)
 
         # Draw active caption text if present. Outlined text only, no
