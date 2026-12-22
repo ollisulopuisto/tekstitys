@@ -78,8 +78,8 @@ def test_the_anchor_badge_is_a_solid_accent_with_text_on_accent(qtbot, qapp):
         overlay.is_dragging = True
         overlay.anchor_y_pct = 50.0
         image = overlay.grab().toImage()
-        fill = QColor(theme.token("accent")).rgb()
-        ink = QColor(theme.token("text_on_accent")).rgb()
+        fill = QColor(theme.token("accent_fill")).rgb()
+        ink = QColor(theme.token("text_on_accent_fill")).rgb()
         badge = [
             image.pixel(x, y)
             for x in range(16, 68)
@@ -88,7 +88,10 @@ def test_the_anchor_badge_is_a_solid_accent_with_text_on_accent(qtbot, qapp):
         assert fill in badge, "the badge fill is not the solid accent"
         assert ink in badge, "the label is not the text-on-accent colour"
         assert (
-            theme.contrast(theme.token("text_on_accent"), theme.token("accent")) >= 4.5
+            theme.contrast(
+                theme.token("text_on_accent_fill"), theme.token("accent_fill")
+            )
+            >= 4.5
         )
     finally:
         qapp.setPalette(original)

@@ -46,18 +46,57 @@ def system_accent(qapp):
 
 def test_the_accent_follows_the_system_palette(system_accent):
     system_accent("#ff5257")
-    assert theme.token("accent") == "#ff5257"
+    assert theme.token("accent_fill") == "#ff5257"
 
 
-def test_a_missing_system_accent_falls_back_to_teal():
-    assert theme.resolve_accent(None) == "#3dc9b3"
-    assert theme.resolve_accent(QColor()) == "#3dc9b3"
+@pytest.mark.parametrize("scheme", ["dark", "light"])
+def test_without_a_system_accent_the_scheme_keeps_selkeas_own_teal(scheme):
+    assert theme.resolve_accent(None) is None
+    assert theme.resolve_accent(QColor()) is None
+    tokens = theme.build(scheme, None)
+    own = theme.COLORS[scheme]
+    for name in own:
+        assert tokens[name] == own[name], name
+
+
+@pytest.mark.parametrize("scheme", ["dark", "light"])
+def test_teal_in_gives_teal_back(scheme):
+    """The accent mapping keeps the tokens' lightness, so the accent the tokens
+    were drawn with must come out as it went in."""
+    own = theme.COLORS[scheme]
+    tokens = theme.build(scheme, own["accent"])
+    for name in ("accent", "accent_text", "accent_subtle", "focus_ring"):
+        got, want = QColor(tokens[name]), QColor(own[name])
+        for channel in ("red", "green", "blue"):
+            assert abs(getattr(got, channel)() - getattr(want, channel)()) <= 2, name
+
+
+@pytest.mark.parametrize("scheme", ["dark", "light"])
+@pytest.mark.parametrize("name", MAC_ACCENTS)
+def test_a_filled_button_is_the_system_accent_unchanged(scheme, name):
+    accent = MAC_ACCENTS[name]
+    tokens = theme.build(scheme, accent)
+    assert tokens["accent_fill"] == accent
+    best = max(("#000000", "#ffffff"), key=lambda c: theme.contrast(c, accent))
+    assert tokens["text_on_accent_fill"] == best
+    ink = tokens["text_on_accent_fill"]
+    for state in ("accent_fill_hover", "accent_fill_pressed"):
+        assert theme.contrast(ink, tokens[state]) >= theme.contrast(ink, accent)
+
+
+@pytest.mark.parametrize("scheme", ["dark", "light"])
+@pytest.mark.parametrize("name", MAC_ACCENTS)
+def test_accent_edges_and_focus_rings_can_be_seen(scheme, name):
+    tokens = theme.build(scheme, MAC_ACCENTS[name])
+    for mark in ("accent", "focus_ring"):
+        for surface in ("surface_app", "surface_panel"):
+            assert theme.contrast(tokens[mark], tokens[surface]) >= 3, (mark, surface)
 
 
 def test_styled_widgets_are_restyled_when_the_accent_changes(system_accent, qtbot):
     button = QPushButton()
     qtbot.addWidget(button)
-    theme.style(button, "QPushButton { background: $accent; }")
+    theme.style(button, "QPushButton { background: $accent_fill; }")
     system_accent("#62ba46")
     assert "#62ba46" in button.styleSheet()
     system_accent("#f74f9e")
@@ -68,7 +107,10 @@ def test_styled_widgets_are_restyled_when_the_accent_changes(system_accent, qtbo
 @pytest.mark.parametrize("name", MAC_ACCENTS)
 def test_text_on_an_accent_fill_passes_contrast(name, system_accent):
     system_accent(MAC_ACCENTS[name])
-    assert theme.contrast(theme.token("text_on_accent"), theme.token("accent")) >= 4.5
+    assert (
+        theme.contrast(theme.token("text_on_accent_fill"), theme.token("accent_fill"))
+        >= 4.5
+    )
 
 
 @pytest.mark.parametrize("name", MAC_ACCENTS)
@@ -92,7 +134,7 @@ def test_every_text_pair_passes_contrast_in_both_schemes():
         ("warn_text", "surface_panel"),
     ]
     for scheme in ("dark", "light"):
-        tokens = theme.build(scheme, theme.FALLBACK_ACCENT)
+        tokens = theme.build(scheme, None)
         for fore, back in pairs:
             assert theme.contrast(tokens[fore], tokens[back]) >= 4.5, (scheme, fore)
 
@@ -113,7 +155,9 @@ def test_selection_states_use_the_subtle_fill_not_a_solid_accent(qtbot):
 def test_a_solid_accent_fill_belongs_to_the_primary_button_alone(qtbot):
     from app.views.tile_buttons import TILE_QSS
 
-    solid = re.findall(r"([^{}]*)\{[^}]*background-color:\s*\$accent\b", TILE_QSS)
+    solid = re.findall(
+        r"([^{}]*)\{[^}]*background-color:\s*\$accent(?:_fill)?\b", TILE_QSS
+    )
     assert [s.strip() for s in solid] == ["QToolButton#primary"]
 
 
@@ -161,7 +205,7 @@ def system_scheme(qapp):
 @pytest.mark.parametrize("name", MAC_ACCENTS)
 def test_accent_colours_pass_contrast_in_both_schemes(scheme, name):
     tokens = theme.build(scheme, MAC_ACCENTS[name])
-    assert theme.contrast(tokens["text_on_accent"], tokens["accent"]) >= 4.5
+    assert theme.contrast(tokens["text_on_accent_fill"], tokens["accent_fill"]) >= 4.5
     assert theme.contrast(tokens["accent_text"], tokens["accent_subtle"]) >= 4.5
     assert theme.contrast(tokens["accent_text"], tokens["surface_panel"]) >= 4.5
     assert theme.contrast(tokens["text"], tokens["accent_subtle"]) >= 4.5
@@ -221,3 +265,76 @@ def test_chrome_colours_are_tokens_not_literals():
         if OLD_NEUTRALS.search(line)
     ]
     assert not offenders, offenders
+
+
+def _app_lines():
+    for path in sorted(APP.rglob("*.py")):
+        if path.name in {"theme.py", "selkea_tokens.py"}:
+            continue
+        for n, line in enumerate(path.read_text().splitlines(), 1):
+            yield path, n, line
+
+
+# Colours of the content, not of the app around it: the caption styles a person
+# picks, the marks of the platforms' safe areas, and the black behind a picture.
+CONTENT_COLOURS = {
+    "captions.py": None,
+    "video_canvas.py": {"#22d3ee", "#e879f9", "#fb923c"},
+    "thumbnail_panel.py": {"#000000"},
+}
+
+
+def test_the_app_writes_no_colour_of_its_own():
+    """Selkeä's "Tokens only" check. A literal does not follow light and dark,
+    the accent, or a new version of the tokens."""
+    offenders = []
+    for path, n, line in _app_lines():
+        allowed = CONTENT_COLOURS.get(path.name, set())
+        if allowed is None:
+            continue
+        for found in re.findall(r"#[0-9a-fA-F]{6}\b", line):
+            if found.lower() not in allowed:
+                offenders.append(f"{path.relative_to(APP)}:{n} {found}")
+    assert offenders == []
+
+
+def test_no_stylesheet_adds_opacity_after_a_hex_colour():
+    """Qt reads eight digits as #AARRGGBB, so `{colour}33` is another colour."""
+    offenders = [
+        f"{path.relative_to(APP)}:{n}"
+        for path, n, line in _app_lines()
+        if re.search(
+            r"color:\s*(?:\{\w+\}|\$\w+|#[0-9a-fA-F]{6})[0-9a-fA-F]{2}\b", line
+        )
+    ]
+    assert offenders == []
+
+
+def test_type_sizes_and_weights_come_from_the_compact_scale():
+    """Selkeä's compact density: 11, 12, 14 and 18 px; weights 400, 500, 600."""
+    offenders = []
+    for path, n, line in _app_lines():
+        for size in re.findall(r"font-size:\s*(\d+)px", line):
+            if size not in {"11", "12", "14", "18"}:
+                offenders.append(f"{path.relative_to(APP)}:{n} {size}px")
+        for weight in re.findall(r"font-weight:\s*(\w+)", line):
+            if weight not in {"400", "500", "600"}:
+                offenders.append(f"{path.relative_to(APP)}:{n} {weight}")
+    assert offenders == []
+
+
+def test_buttons_have_the_button_radius():
+    from app.views.tile_buttons import SMALL_QSS, TILE_QSS
+
+    assert set(re.findall(r"border-radius:\s*\$(\w+)", TILE_QSS + SMALL_QSS)) == {
+        "radius_sm"
+    }
+
+
+@pytest.mark.parametrize("scheme", ["dark", "light"])
+def test_proofreading_marks_can_be_seen_and_told_apart(scheme):
+    tokens = theme.build(scheme, None)
+    marks = [tokens[f"proof_{c}"] for c in ("spelling", "grammar", "style")]
+    assert len(set(marks)) == 3
+    for mark in marks:
+        assert theme.contrast(mark, tokens["surface_panel"]) >= 3
