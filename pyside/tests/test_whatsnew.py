@@ -96,15 +96,12 @@ def test_the_app_and_the_update_window_show_the_same_notes(qtbot):
     text = path.read_text(encoding="utf-8")
     window = MainWindow()
     qtbot.addWidget(window)
-    for version, items in whatsnew.parse_changelog(text) + whatsnew.parse_changelog(
-        WRAPPED
-    ):
-        source = WRAPPED if version == "v26.12.22.1" else text
-        if version != "v26.12.22.1":
+    for source in (text, WRAPPED):
+        for version, items in whatsnew.parse_changelog(source):
             assert sparkle_appcast.notes_for(source, version[1:]) == items
-        shown = window._whats_new_html([(version, items)])
-        for item in items:
-            assert f"<li>{sparkle_appcast._inline(item)}</li>" in shown
+            shown = window._whats_new_html([(version, items)])
+            for item in items:
+                assert f"<li>{whatsnew.note_html(item)}</li>" in shown
 
 
 def test_the_whole_history_fits_the_screen_and_scrolls(qtbot):
@@ -131,11 +128,14 @@ def test_the_whole_history_fits_the_screen_and_scrolls(qtbot):
 
 
 def test_startup_shows_unseen_notes_once(qtbot):
+    from PySide6.QtCore import QSettings
+
     from app.views.main_window import MainWindow
     from app.views.whats_new_dialog import WhatsNewDialog
 
     window = MainWindow()
     qtbot.addWidget(window)
+    QSettings().remove(whatsnew.QSETTINGS_KEY)
     window._maybe_show_whats_new()
     first = len(window.findChildren(WhatsNewDialog))
     window._maybe_show_whats_new()

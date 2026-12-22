@@ -25,6 +25,11 @@ from email.utils import format_datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+# The app's own changelog reader (plain Python, no Qt), so the update window and
+# the app's What's New can never show different notes.
+sys.path.insert(0, str(ROOT / "pyside"))
+from app.services import whatsnew
+
 DMG_NAME = "Tekstitys-macos-arm64.dmg"
 SPARKLE_NS = "http://www.andymatuschak.org/xml-namespaces/sparkle"
 
@@ -45,52 +50,9 @@ def parse_sign_update(output: str) -> tuple[str, int]:
     return sig.group(1), int(length.group(1))
 
 
-# A markdown heading: hashes, then a space or the end of the line (`#42` is text).
-_HEADING = re.compile(r"#{1,6}(\s|$)")
-
-
 def notes_for(changelog: str, version: str) -> list[str]:
-    """The bullets under `## [vVERSION]`, each whole: a bullet wrapped over several
-    lines is joined, and an indented sub-bullet is an item of its own. A blank line
-    or a heading ends the bullet before it. Empty when that release has no section."""
-    items: list[str] = []
-    inside = False
-    open_bullet = False  # the last line was a bullet or a wrapped line of one
-    for line in changelog.splitlines():
-        if line.startswith("## "):
-            if inside:
-                break
-            inside = line.startswith(f"## [v{version}]")
-            open_bullet = False
-            continue
-        if not inside:
-            continue
-        text = line.strip()
-        if text.startswith("- "):
-            items.append(text[2:])
-            open_bullet = True
-        elif text and not _HEADING.match(text) and open_bullet and line[0] in " \t":
-            items[-1] += " " + text  # a wrapped line of the bullet above
-        else:
-            open_bullet = False
-    return items
-
-
-def _inline(text: str) -> str:
-    """Escape, then the two inline marks the changelog uses. Code spans are taken
-    out first (their contents are literal, `**` included) and put back last, so
-    bold around code nests and the tags are always balanced."""
-    text = text.replace("\x00", "")  # the placeholder byte
-    spans: list[str] = []
-
-    def stash(match: re.Match) -> str:
-        spans.append(f"<code>{html.escape(match.group(1))}</code>")
-        return f"\x00{len(spans) - 1}\x00"
-
-    text = re.sub(r"`([^`]+)`", stash, text)
-    text = html.escape(text)
-    text = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", text)
-    return re.sub(r"\x00(\d+)\x00", lambda m: spans[int(m.group(1))], text)
+    """The bullets under `## [vVERSION]`; empty when that release has no section."""
+    return dict(whatsnew.parse_changelog(changelog)).get(f"v{version}", [])
 
 
 def require_notes(notes: list[str], version: str, is_tag: bool) -> None:
@@ -115,7 +77,7 @@ def build_appcast(
     if not signature:
         raise ValueError("An appcast item without a signature would be rejected")
     url = f"https://github.com/{repo}/releases/download/v{version}/{DMG_NAME}"
-    body = "".join(f"<li>{_inline(n)}</li>" for n in notes)
+    body = "".join(f"<li>{whatsnew.note_html(n)}</li>" for n in notes)
     # CDATA cannot contain "]]>"; the notes are already HTML-escaped, so it never
     # appears raw, but split it defensively if escaping ever changes.
     description = (f"<ul>{body}</ul>" if body else "").replace("]]>", "]]]]><![CDATA[>")

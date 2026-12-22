@@ -8,19 +8,26 @@ from pool_guard import destroy_windows, drain
 from PySide6.QtCore import QCoreApplication, QSettings
 from PySide6.QtWidgets import QMessageBox
 
+from app.services import whatsnew
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SAMPLE_VIDEO = REPO_ROOT / "rust" / "bin" / "test_input.mp4"
 
 
 @pytest.fixture(autouse=True)
-def isolated_settings(tmp_path):
+def isolated_settings(tmp_path_factory):
     """Each test gets empty QSettings, never the user's own."""
+    # Not tmp_path: tests list what is in theirs.
+    settings_dir = tmp_path_factory.mktemp("settings")
     QCoreApplication.setOrganizationName("TekstitysTests")
     QCoreApplication.setApplicationName("TekstitysTests")
     QSettings.setDefaultFormat(QSettings.Format.IniFormat)
     QSettings.setPath(
-        QSettings.Format.IniFormat, QSettings.Scope.UserScope, str(tmp_path)
+        QSettings.Format.IniFormat, QSettings.Scope.UserScope, str(settings_dir)
     )
+    # The release notes open over the window at first launch and take the focus;
+    # tests/test_whatsnew.py clears this to see them.
+    QSettings().setValue(whatsnew.QSETTINGS_KEY, "v99.12.31.1")
     yield
 
 

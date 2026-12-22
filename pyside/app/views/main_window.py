@@ -8,8 +8,6 @@ import threading
 from collections import deque
 from pathlib import Path
 
-import re
-from html import escape
 
 from PySide6.QtCore import QSettings, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import (
@@ -89,6 +87,7 @@ from app.views.tile_buttons import ROW_HEIGHT, chip, dense_tile
 from app.views.flow_layout import FlowLayout
 from app.views.timeline import TimelineScroll, VisualTimelineWidget
 from app.views.video_canvas import SAFE_PLATFORMS
+from app.views.whats_new_dialog import WhatsNewDialog
 from app.views.video_player import VideoPlayerWidget
 
 
@@ -2081,22 +2080,21 @@ class MainWindow(QMainWindow):
             return []
         return whatsnew.parse_changelog(path.read_text(encoding="utf-8"))
 
-    @staticmethod
-    def _whats_new_item_html(item: str) -> str:
-        # Changelog bullets use markdown bold leads ("**Lead.** text");
-        # escape first, then render the bold, so nothing else is markup.
-        return re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", escape(item))
-
     def _whats_new_html(self, entries: list) -> str:
         parts = []
         for version, items in entries:
             if not items:
                 continue
-            bullets = "".join(
-                f"<li>{self._whats_new_item_html(item)}</li>" for item in items
-            )
+            bullets = "".join(f"<li>{whatsnew.note_html(item)}</li>" for item in items)
             parts.append(f"<h3>{version}</h3><ul>{bullets}</ul>")
         return "".join(parts)
+
+    def _open_whats_new(self, current: str, entries: list) -> None:
+        dialog = WhatsNewDialog(
+            f"What's New in Tekstitys {current}", self._whats_new_html(entries), self
+        )
+        dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        dialog.open()
 
     def show_whats_new(self) -> None:
         """Help -> What's New: the full changelog, always reachable."""
@@ -2107,9 +2105,7 @@ class MainWindow(QMainWindow):
                 self, "What's New", "No changelog is bundled with this build."
             )
             return
-        QMessageBox.information(
-            self, f"What's New in Tekstitys {current}", self._whats_new_html(entries)
-        )
+        self._open_whats_new(current, entries)
         QSettings().setValue(whatsnew.QSETTINGS_KEY, current)
 
     def _maybe_show_whats_new(self) -> None:
@@ -2129,9 +2125,7 @@ class MainWindow(QMainWindow):
         )
         if not unseen:
             return
-        QMessageBox.information(
-            self, f"What's New in Tekstitys {current}", self._whats_new_html(unseen)
-        )
+        self._open_whats_new(current, unseen)
         QSettings().setValue(whatsnew.QSETTINGS_KEY, current)
 
     def _build_timeline_toolbar(self) -> QHBoxLayout:
