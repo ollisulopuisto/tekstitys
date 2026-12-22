@@ -58,3 +58,12 @@ def stop_timers() -> None:
     for widget in QApplication.topLevelWidgets():
         for timer in widget.findChildren(QTimer):
             timer.stop()
+
+
+def clean_up(before: set, timeout_s: float = 5.0) -> None:
+    """After a test: end its threads, delete its windows, empty the pool."""
+    if join_threads(before, timeout_s):
+        stop_timers()
+    else:
+        destroy_windows()
+    drain()

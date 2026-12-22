@@ -88,21 +88,31 @@ def test_the_previous_tests_thread_has_ended():
     assert not slow_thread[0].is_alive()
 
 
-def test_windows_are_kept_when_a_thread_outlives_the_wait(qtbot):
-    """Better a leftover window than a crash of the whole run."""
+def test_windows_are_kept_until_a_slow_thread_has_ended(qtbot, monkeypatch):
+    """Better a leftover window than a crash of the whole run, and not only in
+    the test that started the thread: later clean-ups must remember it too."""
     import threading
 
-    from pool_guard import join_threads
+    import pool_guard
 
+    calls = []
+    monkeypatch.setattr(pool_guard, "destroy_windows", lambda: calls.append("delete"))
+    monkeypatch.setattr(pool_guard, "stop_timers", lambda: calls.append("stop"))
     release = threading.Event()
     before = set(threading.enumerate())
     thread = threading.Thread(target=release.wait, args=(5,), daemon=True)
     thread.start()
     try:
-        assert join_threads(before, timeout_s=0.05) == [thread]
+        pool_guard.clean_up(before, timeout_s=0.05)
+        assert calls == ["stop"]
+        # The next test starts with the thread already running.
+        pool_guard.clean_up(set(threading.enumerate()), timeout_s=0.05)
+        assert calls == ["stop", "stop"]
     finally:
         release.set()
         thread.join(5)
+    pool_guard.clean_up(set(threading.enumerate()), timeout_s=0.05)
+    assert calls == ["stop", "stop", "delete"]
 
 
 def test_a_job_that_never_ends_fails_the_drain_instead_of_hanging():

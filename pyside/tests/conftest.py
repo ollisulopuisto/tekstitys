@@ -5,7 +5,7 @@ import threading
 from pathlib import Path
 
 import pytest
-from pool_guard import destroy_windows, drain, join_threads, stop_timers
+from pool_guard import clean_up
 from PySide6.QtCore import QCoreApplication, QSettings
 from PySide6.QtWidgets import QMessageBox
 
@@ -44,11 +44,7 @@ def no_leaked_thread_pool_jobs():
     `tests/test_thread_pool_isolation.py` pins this."""
     before = set(threading.enumerate())
     yield
-    if join_threads(before):
-        stop_timers()
-    else:
-        destroy_windows()
-    drain()
+    clean_up(before)
 
 
 @pytest.fixture(autouse=True)
