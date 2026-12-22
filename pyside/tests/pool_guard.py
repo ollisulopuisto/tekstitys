@@ -25,8 +25,14 @@ def drain(timeout_ms: int = DRAIN_TIMEOUT_MS) -> None:
         )
 
 
+# Threads that outlived the wait after their own test. To the next test they look
+# like they were always there, so they are remembered here until they end.
+_survivors: set = set()
+
+
 def join_threads(before: set, timeout_s: float = 5.0) -> list:
-    """Wait for the threads a test started; return those still running.
+    """Wait for the threads a test started; return those still running, with any
+    still running from earlier tests (not waited for again).
 
     A thread that signals its window crashes the interpreter if the window is
     deleted at that moment, so windows are deleted only when none is left."""
@@ -34,7 +40,10 @@ def join_threads(before: set, timeout_s: float = 5.0) -> list:
     started = [t for t in threading.enumerate() if t not in before]
     for thread in started:
         thread.join(max(0.0, deadline - time.monotonic()))
-    return [t for t in started if t.is_alive()]
+    alive = {t for t in _survivors.union(started) if t.is_alive()}
+    _survivors.clear()
+    _survivors.update(alive)
+    return list(alive)
 
 
 def destroy_windows() -> None:
