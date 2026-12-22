@@ -4,7 +4,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
-from pool_guard import drain
+from pool_guard import destroy_windows, drain
 from PySide6.QtCore import QCoreApplication, QSettings
 from PySide6.QtWidgets import QMessageBox
 
@@ -32,8 +32,10 @@ def no_leaked_thread_pool_jobs():
     A job still running when its test ends ran inside a later test, which may
     have patched what the job calls: test_proofreading's
     `test_off_never_loads_native_engine` failed that way, now and then, on CI.
+    Windows go first: a live one can still start a job after the wait.
     `tests/test_thread_pool_isolation.py` pins this."""
     yield
+    destroy_windows()
     drain()
 
 
