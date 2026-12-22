@@ -1,6 +1,9 @@
 """Leave nothing running between tests: no windows, no timers, no pool jobs."""
 
-from PySide6.QtCore import QCoreApplication, QEvent, QThreadPool
+import threading
+import time
+
+from PySide6.QtCore import QCoreApplication, QEvent, QThreadPool, QTimer
 from PySide6.QtWidgets import QApplication
 from shiboken6 import isValid
 
@@ -22,6 +25,18 @@ def drain(timeout_ms: int = DRAIN_TIMEOUT_MS) -> None:
         )
 
 
+def join_threads(before: set, timeout_s: float = 5.0) -> list:
+    """Wait for the threads a test started; return those still running.
+
+    A thread that signals its window crashes the interpreter if the window is
+    deleted at that moment, so windows are deleted only when none is left."""
+    deadline = time.monotonic() + timeout_s
+    started = [t for t in threading.enumerate() if t not in before]
+    for thread in started:
+        thread.join(max(0.0, deadline - time.monotonic()))
+    return [t for t in started if t.is_alive()]
+
+
 def destroy_windows() -> None:
     """Really delete the windows a test left, and with them their timers.
 
@@ -34,3 +49,12 @@ def destroy_windows() -> None:
         if isValid(widget) and widget.parent() is None:
             widget.deleteLater()
     QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete.value)
+
+
+def stop_timers() -> None:
+    """The fallback when a window must stay: at least nothing in it starts work."""
+    if not isinstance(QApplication.instance(), QApplication):
+        return
+    for widget in QApplication.topLevelWidgets():
+        for timer in widget.findChildren(QTimer):
+            timer.stop()

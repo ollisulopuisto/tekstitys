@@ -1,10 +1,11 @@
 import os
 import shutil
 import subprocess
+import threading
 from pathlib import Path
 
 import pytest
-from pool_guard import destroy_windows, drain
+from pool_guard import destroy_windows, drain, join_threads, stop_timers
 from PySide6.QtCore import QCoreApplication, QSettings
 from PySide6.QtWidgets import QMessageBox
 
@@ -41,8 +42,12 @@ def no_leaked_thread_pool_jobs():
     `test_off_never_loads_native_engine` failed that way, now and then, on CI.
     Windows go first: a live one can still start a job after the wait.
     `tests/test_thread_pool_isolation.py` pins this."""
+    before = set(threading.enumerate())
     yield
-    destroy_windows()
+    if join_threads(before):
+        stop_timers()
+    else:
+        destroy_windows()
     drain()
 
 
