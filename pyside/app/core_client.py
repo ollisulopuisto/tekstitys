@@ -47,6 +47,7 @@ class CoreClient(QObject):
         self._stderr_thread: threading.Thread | None = None
         # The core's last words on stderr, for the log when it dies.
         self._stderr_tail: deque[str] = deque(maxlen=20)
+        self._answers_ended = False  # under _lock
         self._running = False
 
         self._start_process()
@@ -257,6 +258,10 @@ class CoreClient(QObject):
                 if fut and not fut.done():
                     fut.set_exception(RuntimeError(f"Rust core error: {err}"))
 
+        # No answer comes from here on, even if the process lives. A call made
+        # before this is failed below; one made after it is refused.
+        with self._lock:
+            self._answers_ended = True
         exit_code = self._exit_code() if self._running else self.proc.poll()
         try:
             if self._running:
@@ -307,7 +312,12 @@ class CoreClient(QObject):
         nap_token = self._nap_guard.begin(f"core:{method}")
         fut.add_done_callback(lambda _f, t=nap_token: self._nap_guard.end(t))
         with self._lock:
-            self._pending[req_id] = fut
+            ended = self._answers_ended
+            if not ended:
+                self._pending[req_id] = fut
+        if ended:
+            fut.set_exception(RuntimeError("Rust core process is not running"))
+            return fut
 
         try:
             with self._write_lock:
