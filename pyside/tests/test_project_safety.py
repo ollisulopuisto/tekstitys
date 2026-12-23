@@ -206,7 +206,7 @@ def test_source_load_resets_metadata_but_keeps_separate_session_trees(
 
 
 def test_failed_save_has_visible_feedback_and_does_not_close(
-    qtbot, monkeypatch, tmp_path, no_modal_message_boxes
+    qtbot, monkeypatch, tmp_path
 ):
     from PySide6.QtWidgets import QMessageBox
     from app.models.project import VideoMetadata
@@ -221,10 +221,10 @@ def test_failed_save_has_visible_feedback_and_does_not_close(
     )
     assert not window._confirm_unsaved()
     assert window.project.is_dirty and not window._closed
-    assert (
-        "warning",
-        "The project was not saved. Your edits are still open.",
-    ) in no_modal_message_boxes
+    assert window.toast.is_error()
+    assert window.toast.text() == (
+        "The project was not saved. Your edits are still open."
+    )
     monkeypatch.setattr(
         QMessageBox, "question", lambda *_: QMessageBox.StandardButton.Discard
     )
