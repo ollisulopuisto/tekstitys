@@ -75,7 +75,7 @@ from app.models.review import (
     review_export_dict,
     unlock_file,
 )
-from app.views.caption_panel import CaptionPanelWidget, format_timestamp
+from app.views.caption_panel import POSITION_TAB, CaptionPanelWidget, format_timestamp
 from app import labels
 from app.shortcuts import COMMANDS, tooltip
 from app import theme
@@ -724,6 +724,12 @@ class MainWindow(QMainWindow):
         self.caption_panel.add_cue_requested.connect(self._on_add_cue_requested)
         self.caption_panel.safe_platforms_changed.connect(
             self.player.canvas.set_active_safe_platforms
+        )
+        self.player.canvas.set_active_safe_platforms(
+            self.caption_panel.active_safe_platforms
+        )
+        self.caption_panel.tab_bar.currentChanged.connect(
+            lambda tab: self.player.canvas.set_positioning(tab == POSITION_TAB)
         )
 
         # Core signals

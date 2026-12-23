@@ -136,7 +136,9 @@ class VideoCanvasWidget(QWidget):
         # Crop mode: the video covers the canvas and the edges past it are cut,
         # as the renderer's "fill" does. Off, the video is fitted whole.
         self.crop_fill = False
-        self.active_safe_platforms: set[str] = {"tiktok", "reels", "shorts"}
+        self.active_safe_platforms: set[str] = set(SAFE_PLATFORMS)
+        # The zones help to place a caption, and only cover the picture otherwise.
+        self.positioning = False
         # The safe zones only change with the canvas or the platforms, but
         # their dashed, antialiased outlines and labels cost more to paint than
         # the video frame itself. Painted once into a pixmap and reused on
@@ -151,6 +153,11 @@ class VideoCanvasWidget(QWidget):
 
         self._badge_font = theme.font(11, QFont.Weight.DemiBold)
         self._safe_label_font = theme.font(11, QFont.Weight.DemiBold)
+
+    def set_positioning(self, on: bool) -> None:
+        """Whether captions are being placed now (the Position tab is open)."""
+        self.positioning = on
+        self.update()
 
     def set_active_safe_platforms(self, platforms: set[str]) -> None:
         self.active_safe_platforms = set(platforms)
@@ -427,7 +434,7 @@ class VideoCanvasWidget(QWidget):
         painter.restore()
 
         # 3. Render Platform UI Safe Areas (TikTok, Reels, Shorts)
-        if self.active_safe_platforms:
+        if self.active_safe_platforms and (self.positioning or self.is_dragging):
             origin, safe_areas, zones = self._safe_area_pixmap(canvas_rect)
             painter.save()
             painter.setClipRegion(zones)

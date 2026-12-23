@@ -1,7 +1,7 @@
 import bisect
 from dataclasses import replace
 
-from PySide6.QtCore import QEvent, QPoint, QRect, Qt, Signal
+from PySide6.QtCore import QEvent, QPoint, QRect, QSettings, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QPainterPath, QPen
 from PySide6.QtWidgets import (
     QAbstractItemDelegate,
@@ -54,6 +54,8 @@ from app.views.tile_buttons import SMALL_QSS, set_icon, tile
 from app.views.wrapped_text import WrappedText
 
 NUDGE_MS = 100
+POSITION_TAB = 3
+SAFE_PLATFORMS_KEY = "position/safePlatforms"
 
 COL_START, COL_END, COL_DURATION, COL_TEXT = range(4)
 FLAG_TOKENS = {"short": "danger_text", "long": "warn_text"}
@@ -61,6 +63,15 @@ TIMING_NOTES = {
     "short": "too fast for its text: lengthen the cue or shorten the text",
     "long": "too slow for its text: it lingers on the screen",
 }
+
+
+def _saved_safe_platforms() -> set[str]:
+    """The platforms picked last time; all of them until someone has picked."""
+    settings = QSettings()
+    if not settings.contains(SAFE_PLATFORMS_KEY):
+        return set(SAFE_PLATFORMS)
+    saved = str(settings.value(SAFE_PLATFORMS_KEY, "", type=str))
+    return set(saved.split(",")) & set(SAFE_PLATFORMS)
 
 
 def format_timestamp(ms: int) -> str:
@@ -186,7 +197,7 @@ class CaptionPanelWidget(QWidget):
         self.segments: list[CaptionSegment] = []
         self.selected_segment: CaptionSegment | None = None
         self.playhead_segment: CaptionSegment | None = None
-        self.active_safe_platforms: set[str] = {"tiktok", "reels", "shorts"}
+        self.active_safe_platforms: set[str] = _saved_safe_platforms()
         self.active_anchor_pct: float = 75.0
         self.current_style: CaptionStyle = (
             self.preset_manager.get_default_style() or CaptionStyle()
@@ -819,7 +830,7 @@ class CaptionPanelWidget(QWidget):
         pct = self.active_anchor_pct
         usual = CaptionStyle().anchor_pct
         badge = "" if round(pct) == round(usual) else f"{pct:.0f}%"
-        self._set_tab_badge(3, "4 Position", badge)
+        self._set_tab_badge(POSITION_TAB, "4 Position", badge)
 
     def _update_color_buttons(self) -> None:
         tc = self.current_style.text_color
@@ -1535,6 +1546,9 @@ class CaptionPanelWidget(QWidget):
             self.active_safe_platforms.remove(platform_id)
         else:
             self.active_safe_platforms.add(platform_id)
+        QSettings().setValue(
+            SAFE_PLATFORMS_KEY, ",".join(sorted(self.active_safe_platforms))
+        )
         self._update_safe_button_styles()
         self.safe_platforms_changed.emit(set(self.active_safe_platforms))
 

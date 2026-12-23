@@ -389,6 +389,7 @@ def test_the_cached_safe_zones_look_like_the_painted_ones(qtbot):
     frame.fill(QColor(60, 80, 100))
     canvas.set_fallback_pixmap(QPixmap.fromImage(frame))
     canvas.set_active_safe_platforms({"tiktok", "reels", "shorts"})
+    canvas.set_positioning(True)
     shown = canvas.grab().toImage()
 
     canvas.set_active_safe_platforms(set())

@@ -17,6 +17,9 @@ and this project adheres to [Calendar Versioning](https://calver.org/) (`vYY.MM.
   of Output still lists everything Render makes.
 - The text on the timeline is larger, in the system's font.
 - Seek times are no longer shown.
+- The safe zones of TikTok, Reels and Shorts show only in the Position tab and
+  while you drag a caption, so the picture is clear the rest of the time. The
+  app remembers which of them you use.
 
 ## [v26.12.23.2] - 2026-12-23
 
