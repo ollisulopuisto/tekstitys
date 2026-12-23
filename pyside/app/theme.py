@@ -17,7 +17,7 @@ from string import Template
 
 import shiboken6
 from PySide6.QtCore import QEvent, QObject, Qt, Signal
-from PySide6.QtGui import QColor, QGuiApplication, QPalette
+from PySide6.QtGui import QColor, QFont, QGuiApplication, QPalette
 from PySide6.QtWidgets import QGraphicsDropShadowEffect
 
 from app.selkea_tokens import COLORS, RADIUS
@@ -226,6 +226,21 @@ def style(widget, template: str) -> None:
     """Style `widget` from a template, now and whenever the theme changes."""
     _styled[widget] = template
     widget.setStyleSheet(qss(template))
+
+
+# Selkeä's compact type scale.
+FONT_SIZES = (11, 12, 14, 18)
+
+
+def font(size: int, weight=QFont.Weight.Normal) -> QFont:
+    """The system font at a size on the scale, in pixels, for painting code.
+    Points are not used: 8 pt is 8 px on a Mac and 11 px elsewhere."""
+    if size not in FONT_SIZES:
+        raise ValueError(f"{size} px is not on the type scale")
+    out = QFont()
+    out.setPixelSize(size)
+    out.setWeight(weight)
+    return out
 
 
 def raise_up(widget) -> None:

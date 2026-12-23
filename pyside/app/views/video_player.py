@@ -216,11 +216,6 @@ class VideoPlayerWidget(QWidget):
         ):
             btn.setFixedHeight(24)
 
-        # Seek latency indicator
-        self.latency_lbl = QLabel("Seek: -- ms")
-        theme.style(self.latency_lbl, "color: $text_tertiary; font-size: 11px;")
-        seek_row.addWidget(self.latency_lbl)
-
         controls_layout.addLayout(buttons_row)
         controls_layout.addWidget(self.slider)
         controls_layout.addLayout(seek_row)
@@ -404,7 +399,6 @@ class VideoPlayerWidget(QWidget):
             latency_ms = (time.perf_counter() - self._pending_seek_time) * 1000.0
             self._pending_seek_time = None
             self._pending_target_ms = None
-            self.latency_lbl.setText(f"Seek: {latency_ms:.1f} ms")
             self.seek_latency_measured.emit(latency_ms)
 
         self.position_changed.emit(pos_ms)

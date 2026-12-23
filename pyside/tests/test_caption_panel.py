@@ -151,7 +151,8 @@ def test_tab_badges_show_current_values(qtbot):
     # Preset names are long and cut every tab on a Mac, so Style has no badge
     # (tests/test_labels_fit.py pins that the tabs fit).
     assert panel.tab_bar.tabText(2) == "3 Style"
-    assert "75%" in panel.tab_bar.tabText(3)
+    # 75 % is where captions go anyway, so it is not a mark.
+    assert panel.tab_bar.tabText(3) == "4 Position"
 
     panel.set_anchor_pct(15.0)
     assert "15%" in panel.tab_bar.tabText(3)

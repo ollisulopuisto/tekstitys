@@ -17,7 +17,7 @@ from PySide6.QtWidgets import (
 )
 
 from app import labels, theme
-from app.views.tile_buttons import SMALL_QSS, set_icon
+from app.views.tile_buttons import SECONDARY_QSS, set_icon
 
 WIDTH = 480
 MARGIN = 16
@@ -65,7 +65,7 @@ class Toast(QFrame):
         row.addWidget(self.label, 1)
         self.action_button = QPushButton()
         self.action_button.setFocusPolicy(Qt.FocusPolicy.TabFocus)
-        theme.style(self.action_button, SMALL_QSS)
+        theme.style(self.action_button, SECONDARY_QSS)
         self.action_button.clicked.connect(self._run_action)
         row.addWidget(self.action_button)
         self.close_button = QToolButton()

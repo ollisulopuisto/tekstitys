@@ -5,6 +5,7 @@ import os
 import shutil
 from fractions import Fraction
 
+import shiboken6
 from PySide6.QtCore import QObject, QProcess, QTimer, Signal
 
 
@@ -60,7 +61,8 @@ class FrameRateProbe(QObject):
 
         def finish(code, status):
             nonlocal finished
-            if finished:
+            # Destroyed with its owner while running, the process still says so.
+            if finished or not shiboken6.isValid(process):
                 return
             finished = True
             if self._process is process:
@@ -78,6 +80,8 @@ class FrameRateProbe(QObject):
             process.deleteLater()
 
         def error(_error):
+            if not shiboken6.isValid(process):
+                return
             if process.state() == QProcess.ProcessState.NotRunning:
                 finish(-1, QProcess.ExitStatus.CrashExit)
 

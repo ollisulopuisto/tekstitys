@@ -1,7 +1,7 @@
 import bisect
 from dataclasses import replace
 
-from PySide6.QtCore import QEvent, QPoint, QRect, Qt, Signal
+from PySide6.QtCore import QEvent, QPoint, QRect, QSettings, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QPainterPath, QPen
 from PySide6.QtWidgets import (
     QAbstractItemDelegate,
@@ -54,6 +54,8 @@ from app.views.tile_buttons import SMALL_QSS, set_icon, tile
 from app.views.wrapped_text import WrappedText
 
 NUDGE_MS = 100
+POSITION_TAB = 3
+SAFE_PLATFORMS_KEY = "position/safePlatforms"
 
 COL_START, COL_END, COL_DURATION, COL_TEXT = range(4)
 FLAG_TOKENS = {"short": "danger_text", "long": "warn_text"}
@@ -61,6 +63,15 @@ TIMING_NOTES = {
     "short": "too fast for its text: lengthen the cue or shorten the text",
     "long": "too slow for its text: it lingers on the screen",
 }
+
+
+def _saved_safe_platforms() -> set[str]:
+    """The platforms picked last time; all of them until someone has picked."""
+    settings = QSettings()
+    if not settings.contains(SAFE_PLATFORMS_KEY):
+        return set(SAFE_PLATFORMS)
+    saved = str(settings.value(SAFE_PLATFORMS_KEY, "", type=str))
+    return set(saved.split(",")) & set(SAFE_PLATFORMS)
 
 
 def format_timestamp(ms: int) -> str:
@@ -186,7 +197,7 @@ class CaptionPanelWidget(QWidget):
         self.segments: list[CaptionSegment] = []
         self.selected_segment: CaptionSegment | None = None
         self.playhead_segment: CaptionSegment | None = None
-        self.active_safe_platforms: set[str] = {"tiktok", "reels", "shorts"}
+        self.active_safe_platforms: set[str] = _saved_safe_platforms()
         self.active_anchor_pct: float = 75.0
         self.current_style: CaptionStyle = (
             self.preset_manager.get_default_style() or CaptionStyle()
@@ -581,15 +592,10 @@ class CaptionPanelWidget(QWidget):
         )
         safe_row.addWidget(safe_lbl)
 
-        btn_safe_base = (
-            "QPushButton { font-size: 11px; padding: 2px 8px; border-radius: $radius_sm; "
-            "border: 1px solid $border; background-color: $surface_raised; color: $text_secondary; } "
-            "QPushButton:hover { background-color: $surface_hover; color: $text; }"
-        )
         self.btn_safe_tiktok = QPushButton("TikTok")
         self.btn_safe_tiktok.setCheckable(True)
         self.btn_safe_tiktok.setFixedHeight(22)
-        theme.style(self.btn_safe_tiktok, btn_safe_base)
+        theme.style(self.btn_safe_tiktok, SMALL_QSS)
         self.btn_safe_tiktok.clicked.connect(
             lambda: self._toggle_safe_platform("tiktok")
         )
@@ -598,14 +604,14 @@ class CaptionPanelWidget(QWidget):
         self.btn_safe_reels = QPushButton("Reels")
         self.btn_safe_reels.setCheckable(True)
         self.btn_safe_reels.setFixedHeight(22)
-        theme.style(self.btn_safe_reels, btn_safe_base)
+        theme.style(self.btn_safe_reels, SMALL_QSS)
         self.btn_safe_reels.clicked.connect(lambda: self._toggle_safe_platform("reels"))
         safe_row.addWidget(self.btn_safe_reels)
 
         self.btn_safe_shorts = QPushButton("Shorts")
         self.btn_safe_shorts.setCheckable(True)
         self.btn_safe_shorts.setFixedHeight(22)
-        theme.style(self.btn_safe_shorts, btn_safe_base)
+        theme.style(self.btn_safe_shorts, SMALL_QSS)
         self.btn_safe_shorts.clicked.connect(
             lambda: self._toggle_safe_platform("shorts")
         )
@@ -655,7 +661,7 @@ class CaptionPanelWidget(QWidget):
         self.btn_delete_preset.setToolTip("Delete selected custom preset")
         self.btn_delete_preset.setFixedWidth(24)
         theme.style(
-            self.btn_delete_preset, "QPushButton { font-size: 11px; padding: 2px 4px; }"
+            self.btn_delete_preset, SMALL_QSS + "QPushButton { padding: 2px 4px; }"
         )
         self.btn_delete_preset.clicked.connect(self._on_delete_preset_clicked)
         row_preset.addWidget(self.btn_delete_preset)
@@ -670,7 +676,7 @@ class CaptionPanelWidget(QWidget):
         self.btn_font = QPushButton(f"Font: {self.current_style.font_name} ▾")
         theme.style(
             self.btn_font,
-            "QPushButton { text-align: left; padding: 3px 8px; font-size: 11px; }",
+            SMALL_QSS + "QPushButton { text-align: left; padding: 3px 8px; }",
         )
         self.font_menu = QMenu(self)
         self._rebuild_font_menu()
@@ -818,10 +824,13 @@ class CaptionPanelWidget(QWidget):
         )
 
     def _update_tab_badges(self) -> None:
-        """A value badge on the Position tab shows the anchor. The Style tab
-        carries no badge: preset names are long and the preset is shown in the
-        tab itself."""
-        self._set_tab_badge(3, "4 Position", f"{self.active_anchor_pct:.0f}%")
+        """The Position tab shows the anchor when it is not where captions go
+        anyway. The Style tab carries no badge: preset names are long and the
+        preset is shown in the tab itself."""
+        pct = self.active_anchor_pct
+        usual = CaptionStyle().anchor_pct
+        badge = "" if round(pct) == round(usual) else f"{pct:.0f}%"
+        self._set_tab_badge(POSITION_TAB, "4 Position", badge)
 
     def _update_color_buttons(self) -> None:
         tc = self.current_style.text_color
@@ -1537,6 +1546,9 @@ class CaptionPanelWidget(QWidget):
             self.active_safe_platforms.remove(platform_id)
         else:
             self.active_safe_platforms.add(platform_id)
+        QSettings().setValue(
+            SAFE_PLATFORMS_KEY, ",".join(sorted(self.active_safe_platforms))
+        )
         self._update_safe_button_styles()
         self.safe_platforms_changed.emit(set(self.active_safe_platforms))
 
@@ -1558,11 +1570,4 @@ class CaptionPanelWidget(QWidget):
                     f"QPushButton:hover {{ background-color: {theme.rgba(c, 0.33)}; }}",
                 )
             else:
-                theme.style(
-                    btn,
-                    (
-                        "QPushButton { font-size: 11px; padding: 2px 8px; border-radius: $radius_sm; "
-                        "border: 1px solid $border; background-color: $surface_raised; color: $text_secondary; } "
-                        "QPushButton:hover { background-color: $surface_hover; color: $text; }"
-                    ),
-                )
+                theme.style(btn, SMALL_QSS)
