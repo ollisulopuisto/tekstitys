@@ -5,7 +5,8 @@ means editing the registry and this table; no other test names a key.
 """
 
 import pytest
-from PySide6.QtGui import QAction, QKeySequence
+from PySide6.QtGui import QAction, QKeySequence, QShortcut
+from PySide6.QtWidgets import QAbstractButton, QCheckBox
 
 from app import labels
 from app.shortcuts import COMMANDS, shortcut_label
@@ -23,6 +24,18 @@ PINNED = {
     "transcribe": "Ctrl+T",
     "auto_dodge": "Ctrl+Shift+D",
     "minimize": "Ctrl+M",
+}
+# Plain keys, as in video editors: they work in the window while nobody types.
+PLAIN = {
+    "play_pause": "Space",
+    "back_one_second": "Left",
+    "forward_one_second": "Right",
+    "previous_frame": "-",
+    "next_frame": "+",
+    "slower": "[",
+    "faster": "]",
+    "trim_start": "I",
+    "trim_end": "O",
 }
 STANDARD = {
     "open_video": QKeySequence.StandardKey.Open,
@@ -86,14 +99,91 @@ def test_every_registered_command_is_in_the_menu(window):
     assert in_menu == set(COMMANDS)
 
 
-def test_palette_hints_are_the_menus_own_shortcuts(window):
+def test_palette_hints_are_the_registrys_own_shortcuts(window):
     rows = [r for r in action_rows(window._menu_actions)]
     assert rows
     for row in rows:
-        action = window.findChild(QAction, row.id)
-        assert row.hint == action.shortcut().toString(
-            QKeySequence.SequenceFormat.NativeText
-        ), row.id
+        assert row.hint == shortcut_label(row.id), row.id
+
+
+def test_every_plain_key_in_the_window_belongs_to_a_command(window):
+    """A key nobody can look up is a hidden command."""
+    keys = {s.key().toString() for s in window.findChildren(QShortcut)}
+    assert keys == set(PLAIN.values())
+    named = {c.id: c.plain_key for c in COMMANDS.values() if c.plain_key}
+    assert named == PLAIN
+
+
+def test_a_plain_key_is_not_bound_in_the_menu(window):
+    """A Mac's menu bar serves every window of the app and would take the key
+    from a text field or another window. The window's own shortcut does not."""
+    for command_id in PLAIN:
+        action = window.findChild(QAction, command_id)
+        assert action.shortcut().isEmpty(), command_id
+
+
+def test_no_two_commands_share_a_key():
+    keys = [shortcut_label(command_id) for command_id in COMMANDS]
+    keys = [key for key in keys if key]
+    assert len(keys) == len(set(keys))
+
+
+# Buttons that are not commands of the window: they set a value where they
+# stand, or act on the picture their own tab shows.
+NOT_COMMANDS = {
+    "caption_panel": {
+        "btn_top",
+        "btn_middle",
+        "btn_bottom",
+        "btn_apply_all",
+        "btn_safe_tiktok",
+        "btn_safe_reels",
+        "btn_safe_shorts",
+        "btn_save_preset",
+        "btn_delete_preset",
+        "btn_font",
+        "btn_text_color",
+        "btn_hi_color",
+        "btn_orukeet_settings",
+    },
+    "thumbnail_panel": {"capture_btn", "save_btn", "suggest_btn"},
+    # Its menu holds the commands. The other two are in the Output panel.
+    "window": {"review_btn", "bumpers_btn", "bug_btn", "broll_cancel_btn"},
+    "player": {"speed_btn"},  # steps through what Faster and Slower set
+}
+
+
+def test_every_command_button_is_a_registered_command(window):
+    """A new button must be a menu command, or be named above with a reason."""
+    owners = {
+        "caption_panel": window.caption_panel,
+        "thumbnail_panel": window.thumbnail_panel,
+        "window": window,
+        "player": window.player,
+    }
+    missing = [
+        f"{owner}.{name}"
+        for owner, widget in owners.items()
+        for name, button in vars(widget).items()
+        if isinstance(button, QAbstractButton)
+        and not isinstance(button, QCheckBox)
+        and name not in NOT_COMMANDS[owner]
+        and button.property("command") not in COMMANDS
+    ]
+    assert missing == []
+
+
+def test_the_review_button_and_the_file_menu_share_their_actions(window):
+    menu = window.review_btn.menu()
+    actions = [a for a in menu.actions() if not a.isSeparator()]
+    assert [a.objectName() for a in actions] == [
+        "export_for_review",
+        "import_reviewed",
+        "publish_to_portal",
+        "import_from_portal",
+        "open_review_page",
+    ]
+    assert set(actions) <= set(_menu_actions(window))
 
 
 def test_the_save_tooltip_shows_the_registry_shortcut(window):

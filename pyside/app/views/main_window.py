@@ -77,7 +77,7 @@ from app.models.review import (
 )
 from app.views.caption_panel import POSITION_TAB, CaptionPanelWidget, format_timestamp
 from app import labels
-from app.shortcuts import COMMANDS, tooltip
+from app.shortcuts import COMMANDS, bind_button, tooltip
 from app import theme
 from app.views.command_palette import CommandPalette, action_rows
 from app.views.settings_window import SettingsWindow
@@ -418,17 +418,8 @@ class MainWindow(QMainWindow):
             "Send captions to a client to check and correct on the review page, "
             "then import what they send back",
         )
+        # Filled in _build_menus: the File menu has the same actions.
         review_menu = QMenu(self.review_btn)
-        review_menu.addAction("Export for Review…", self._on_export_for_review)
-        review_menu.addAction("Import Reviewed Captions…", self._on_import_review)
-        review_menu.addSeparator()
-        review_menu.addAction("Publish to Portal…", self._on_publish_to_portal)
-        review_menu.addAction("Import from Portal", self._on_import_from_portal)
-        review_menu.addSeparator()
-        review_menu.addAction(
-            "Open Review Page",
-            lambda: QDesktopServices.openUrl(QUrl(REVIEW_PAGE_URL)),
-        )
         self.review_btn.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         self.review_btn.setMenu(review_menu)
         self.review_btn.setEnabled(False)
@@ -561,8 +552,12 @@ class MainWindow(QMainWindow):
         # I / O set the trim's start / end at the playhead, as in video editors: stop
         # playback on the right frame and mark it. Text fields keep their letters,
         # since a line edit claims plain keys before shortcuts see them.
-        QShortcut(QKeySequence(Qt.Key.Key_I), self, activated=self._set_trim_start_here)
-        QShortcut(QKeySequence(Qt.Key.Key_O), self, activated=self._set_trim_end_here)
+        for command_id, run in (
+            ("trim_start", self._set_trim_start_here),
+            ("trim_end", self._set_trim_end_here),
+        ):
+            key = QKeySequence(COMMANDS[command_id].plain_key)
+            QShortcut(key, self, activated=run)
 
         # Video Player Widget with embedded Caption Overlay
         self.player = VideoPlayerWidget(self)
@@ -1979,6 +1974,15 @@ class MainWindow(QMainWindow):
         names, so that button's own enabled state decides whether it does anything."""
         panel = self.caption_panel
         self._menu_actions: list[QAction] = []
+        for button, command_id in (
+            (self.open_btn, "open_video"),
+            (self.save_btn, "save_project"),
+            (self.output_btn, "output_settings"),
+            (self.render_btn, "render_video"),
+            (self.thumb_btn, "extract_thumbnail"),
+            (self.broll_btn, "broll_reel"),
+        ):
+            bind_button(button, command_id)
         bar = self.menuBar()
         theme.style(
             bar,
@@ -2019,6 +2023,34 @@ class MainWindow(QMainWindow):
             press(self.save_btn),
         )
         file_menu.addSeparator()
+        review = self.review_btn
+
+        def with_captions(run):
+            """Review works on an open video, as its button does."""
+            return lambda: run() if review.isEnabled() else None
+
+        for group in (
+            (
+                ("export_for_review", with_captions(self._on_export_for_review)),
+                ("import_reviewed", with_captions(self._on_import_review)),
+            ),
+            (
+                ("publish_to_portal", with_captions(self._on_publish_to_portal)),
+                ("import_from_portal", with_captions(self._on_import_from_portal)),
+            ),
+            (
+                (
+                    "open_review_page",
+                    lambda: QDesktopServices.openUrl(QUrl(REVIEW_PAGE_URL)),
+                ),
+            ),
+        ):
+            for command_id, run in group:
+                add(file_menu, command_id, run)
+                review.menu().addAction(self._menu_actions[-1])
+            file_menu.addSeparator()
+            if group[0][0] != "open_review_page":
+                review.menu().addSeparator()
         add(
             file_menu,
             "settings",
@@ -2064,7 +2096,16 @@ class MainWindow(QMainWindow):
         view_menu.addSeparator()
         add(view_menu, "command_palette", self.show_command_palette)
 
+        playback_menu = bar.addMenu("Playback")
+        for command_id, run in self.player.commands.items():
+            if command_id in ("back_one_second", "previous_frame", "slower"):
+                playback_menu.addSeparator()
+            add(playback_menu, command_id, run)
+
         video_menu = bar.addMenu("Video")
+        add(video_menu, "trim_start", press(self.player.mark_in_btn))
+        add(video_menu, "trim_end", press(self.player.mark_out_btn))
+        video_menu.addSeparator()
         add(video_menu, "output_settings", self._show_output_panel)
         add(video_menu, "render_video", press(self.render_btn))
         add(video_menu, "extract_thumbnail", press(self.thumb_btn))
@@ -2076,6 +2117,12 @@ class MainWindow(QMainWindow):
         add(caption_menu, "fix_syllables", press(panel.btn_combine_syllables))
         add(caption_menu, "group_words", press(panel.btn_group_words))
         add(caption_menu, "fix_orphans", press(panel.btn_fix_orphans))
+        caption_menu.addSeparator()
+        add(caption_menu, "caption_start", press(panel.btn_mark_start))
+        add(caption_menu, "caption_end", press(panel.btn_mark_end))
+        add(caption_menu, "word_to_previous", press(panel.btn_shift_prev))
+        add(caption_menu, "word_to_next", press(panel.btn_shift_next))
+        add(caption_menu, "delete_empty", press(panel.btn_delete_empty))
 
         window_menu = bar.addMenu("Window")
         add(window_menu, "minimize", self.showMinimized)

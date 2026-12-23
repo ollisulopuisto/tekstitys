@@ -136,11 +136,126 @@ def test_the_menu_bar_follows_the_hig_order(qtbot):
         "File",
         "Edit",
         "View",
+        "Playback",
         "Video",
         "Captions",
         "Window",
         "Help",
     ]
+
+
+def _captions(window):
+    # No video here, so give the player a playhead that goes where it is sent.
+    playhead = [0]
+
+    def seek(ms):
+        playhead[0] = ms
+        window._on_position_changed(ms)
+
+    window.player.media_player.position = lambda: playhead[0]
+    window.player.seek_to_ms = seek
+    window.set_caption_segments(
+        [
+            segment(0, 1000, "one two"),
+            segment(1000, 2000, "three four"),
+            segment(2000, 3000, "five six"),
+        ]
+    )
+    window.caption_panel.cue_table.selectRow(1)
+
+
+def segment(start, end, text):
+    from app.models.captions import CaptionSegment, WordSpan
+
+    words = text.split()
+    step = (end - start) // len(words)
+    return CaptionSegment(
+        start_ms=start,
+        end_ms=end,
+        text=text,
+        words=[
+            WordSpan(
+                text=word, start_ms=start + i * step, end_ms=start + (i + 1) * step
+            )
+            for i, word in enumerate(words)
+        ],
+    )
+
+
+def test_the_caption_time_commands_use_the_playhead(qtbot):
+    window = MainWindow()
+    qtbot.addWidget(window)
+    _captions(window)
+    window.player.media_player.position = lambda: 1200
+    _find(window, "caption_start").trigger()
+    assert window.project.segments[1].start_ms == 1200
+    window.player.media_player.position = lambda: 1800
+    _find(window, "caption_end").trigger()
+    assert window.project.segments[1].end_ms == 1800
+
+
+def _texts(window):
+    return [s.text for s in window.project.segments]
+
+
+def test_the_word_commands_move_words_of_the_selected_caption(qtbot):
+    window = MainWindow()
+    qtbot.addWidget(window)
+    _captions(window)
+    _find(window, "word_to_previous").trigger()
+    assert _texts(window) == ["one two three", "four", "five six"]
+    _find(window, "word_to_next").trigger()
+    assert _texts(window) == ["one two three", "", "four five six"]
+    _find(window, "delete_empty").trigger()
+    assert _texts(window) == ["one two three", "four five six"]
+
+
+def test_the_playback_commands_drive_the_player(qtbot, monkeypatch):
+    window = MainWindow()
+    qtbot.addWidget(window)
+    player = window.player
+    _find(window, "faster").trigger()
+    assert player.playback_rate == 1.25
+    _find(window, "slower").trigger()
+    assert player.playback_rate == 1.0
+    seen = []
+    monkeypatch.setattr(player, "seek_to_ms", seen.append)
+    monkeypatch.setattr(player.media_player, "duration", lambda: 60_000)
+    monkeypatch.setattr(player.media_player, "position", lambda: 10_000)
+    for command_id in ("back_one_second", "forward_one_second"):
+        _find(window, command_id).trigger()
+    assert seen == [9_000, 11_000]
+    seen.clear()
+    for command_id in ("previous_frame", "next_frame", "stop"):
+        _find(window, command_id).trigger()
+    assert seen == [9_967, 10_033, 0]
+
+
+def test_the_trim_commands_cut_at_the_playhead(qtbot, monkeypatch):
+    window = MainWindow()
+    qtbot.addWidget(window)
+    window._on_duration_changed(60_000)
+    monkeypatch.setattr(window.player.media_player, "position", lambda: 10_000)
+    _find(window, "trim_start").trigger()
+    monkeypatch.setattr(window.player.media_player, "position", lambda: 50_000)
+    _find(window, "trim_end").trigger()
+    assert window.timeline.trim_start_ms == 10_000
+    assert window.timeline.trim_end_ms == 50_000
+
+
+def test_review_commands_wait_for_a_video_like_their_button(qtbot, monkeypatch):
+    calls = []
+    monkeypatch.setattr(
+        MainWindow, "_on_export_for_review", lambda self: calls.append("export")
+    )
+    window = MainWindow()
+    qtbot.addWidget(window)
+    window.review_btn.setEnabled(False)
+    _find(window, "export_for_review").trigger()
+    assert calls == []
+    window.review_btn.setEnabled(True)
+    _find(window, "export_for_review").trigger()
+    assert calls == ["export"]
 
 
 def test_menu_items_are_sentence_case_off_a_mac(qtbot, monkeypatch):

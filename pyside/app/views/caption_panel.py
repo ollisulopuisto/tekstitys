@@ -27,8 +27,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from app import labels, theme
 from app.fonts import get_categorized_fonts, init_app_fonts
-from app import labels
 from app.models.captions import (
     STYLE_PRESETS,
     CaptionSegment,
@@ -48,9 +48,9 @@ from app.models.captions import (
 from app.services.preset_manager import PresetManager
 from app.services.proofreading import Cue
 from app.services.proofreading_worker import Proofreader
-from app import theme
-from app.views.video_canvas import SAFE_PLATFORMS
+from app.shortcuts import bind_button, tooltip
 from app.views.tile_buttons import SMALL_QSS, set_icon, tile
+from app.views.video_canvas import SAFE_PLATFORMS
 from app.views.wrapped_text import WrappedText
 
 NUDGE_MS = 100
@@ -454,33 +454,25 @@ class CaptionPanelWidget(QWidget):
         row_shift.addWidget(lbl_shift, 0, 0, 1, 3)
 
         self.btn_mark_start = QPushButton(labels.label("Start here"))
-        self.btn_mark_start.setToolTip(
-            "Set the selected caption's start to the playback position"
-        )
+        self.btn_mark_start.setToolTip(tooltip("caption_start"))
         theme.style(self.btn_mark_start, SMALL_QSS)
         self.btn_mark_start.clicked.connect(self.mark_start_requested.emit)
         row_shift.addWidget(self.btn_mark_start, 1, 0)
 
         self.btn_mark_end = QPushButton(labels.label("End here"))
-        self.btn_mark_end.setToolTip(
-            "Set the selected caption's end to the playback position"
-        )
+        self.btn_mark_end.setToolTip(tooltip("caption_end"))
         theme.style(self.btn_mark_end, SMALL_QSS)
         self.btn_mark_end.clicked.connect(self.mark_end_requested.emit)
         row_shift.addWidget(self.btn_mark_end, 1, 1)
 
         self.btn_shift_prev = QPushButton(labels.label("◀ First word"))
-        self.btn_shift_prev.setToolTip(
-            "Move the selected caption's first word to the caption before"
-        )
+        self.btn_shift_prev.setToolTip(tooltip("word_to_previous"))
         theme.style(self.btn_shift_prev, SMALL_QSS)
         self.btn_shift_prev.clicked.connect(self._on_shift_prev_clicked)
         row_shift.addWidget(self.btn_shift_prev, 2, 0)
 
         self.btn_shift_next = QPushButton(labels.label("Last word ▶"))
-        self.btn_shift_next.setToolTip(
-            "Move the selected caption's last word to the caption after"
-        )
+        self.btn_shift_next.setToolTip(tooltip("word_to_next"))
         theme.style(self.btn_shift_next, SMALL_QSS)
         self.btn_shift_next.clicked.connect(self._on_shift_next_clicked)
         row_shift.addWidget(self.btn_shift_next, 2, 1, 1, 2)
@@ -496,6 +488,20 @@ class CaptionPanelWidget(QWidget):
         self.btn_delete_empty.clicked.connect(self._on_delete_empty_clicked)
         row_shift.addWidget(self.btn_delete_empty, 1, 2)
         edit_page_layout.addLayout(row_shift)
+        for button, command_id in (
+            (self.btn_transcribe, "transcribe"),
+            (self.btn_autoplace, "auto_dodge"),
+            (self.btn_combine_syllables, "fix_syllables"),
+            (self.btn_group_words, "group_words"),
+            (self.btn_fix_orphans, "fix_orphans"),
+            (self.btn_add_cue, "add_caption"),
+            (self.btn_mark_start, "caption_start"),
+            (self.btn_mark_end, "caption_end"),
+            (self.btn_shift_prev, "word_to_previous"),
+            (self.btn_shift_next, "word_to_next"),
+            (self.btn_delete_empty, "delete_empty"),
+        ):
+            bind_button(button, command_id)
 
         edit_actions = QGridLayout()
         edit_actions.setSpacing(4)
