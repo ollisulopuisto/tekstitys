@@ -1,8 +1,8 @@
 """All the sources at once: search them side by side, merge, resolve at download."""
 
 import logging
+import threading
 from collections.abc import Callable
-from concurrent.futures import ThreadPoolExecutor
 
 from app.services.broll import archive, commons, nasa, openverse
 from app.services.broll.assets import Asset
@@ -32,15 +32,22 @@ def search(
         return []
     per_source = max(6, limit // 2)
 
-    def one(name: str) -> list[Asset]:
+    results: dict[str, list[Asset]] = {}
+
+    def one(name: str) -> None:
         try:
-            return SEARCHES[name](query, per_source)
+            results[name] = SEARCHES[name](query, per_source)
         except Exception as err:  # one source being down must not cost the rest
             log.warning("b-roll source %s failed for %r: %s", name, query, err)
-            return []
 
-    with ThreadPoolExecutor(max_workers=len(names)) as pool:
-        lists = list(pool.map(one, names))
+    # Daemon threads: an executor's would hold up quitting until a slow source
+    # answers or times out.
+    threads = [threading.Thread(target=one, args=(n,), daemon=True) for n in names]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    lists = [results.get(name, []) for name in names]
 
     merged: list[Asset] = []
     seen: set[str] = set()

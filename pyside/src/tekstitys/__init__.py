@@ -17,7 +17,14 @@ def main():
         if status:
             raise SystemExit(status)
 
-    cli_subcommands = {"info", "transcribe", "edit", "render", "workflow"}
+    cli_subcommands = {
+        "info",
+        "transcribe",
+        "edit",
+        "render",
+        "render-alpha",
+        "workflow",
+    }
     if len(sys.argv) > 1 and (
         sys.argv[1] in cli_subcommands or sys.argv[1] in ("-h", "--help")
     ):
