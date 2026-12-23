@@ -191,10 +191,11 @@ class CoreClient(QObject):
             bufsize=-1,
         )
         self._running = True
-        self._reader_thread = threading.Thread(target=self._stdout_reader, daemon=True)
-        self._reader_thread.start()
+        # stderr first: the stdout reader waits for it when the core exits.
         self._stderr_thread = threading.Thread(target=self._stderr_reader, daemon=True)
         self._stderr_thread.start()
+        self._reader_thread = threading.Thread(target=self._stdout_reader, daemon=True)
+        self._reader_thread.start()
 
     def _stderr_reader(self) -> None:
         # The pipe has to be read even though nothing in it is needed: ffmpeg's
@@ -256,7 +257,7 @@ class CoreClient(QObject):
                 if fut and not fut.done():
                     fut.set_exception(RuntimeError(f"Rust core error: {err}"))
 
-        exit_code = self.proc.poll() if self.proc else -1
+        exit_code = self._exit_code() if self._running else self.proc.poll()
         try:
             if self._running:
                 if self._stderr_tail:
@@ -265,10 +266,20 @@ class CoreClient(QObject):
                         exit_code,
                         "\n".join(self._stderr_tail),
                     )
-                self.core_exited.emit(exit_code or 0)
+                self.core_exited.emit(exit_code)
         except RuntimeError:
             pass
         self._fail_all_pending(RuntimeError(f"Rust core exited with code {exit_code}"))
+
+    def _exit_code(self) -> int:
+        """The code of a core that stopped answering. Its answers can end a
+        moment before the code and the last of its stderr are there."""
+        assert self.proc and self._stderr_thread
+        self._stderr_thread.join(timeout=2.0)
+        try:
+            return self.proc.wait(timeout=2.0)
+        except subprocess.TimeoutExpired:
+            return -1  # it closed its output but runs on
 
     def _fail_all_pending(self, exc: Exception) -> None:
         with self._lock:
