@@ -359,3 +359,19 @@ def test_a_command_whose_name_matches_comes_before_one_whose_hint_does(qtbot):
     for word in sorted(words):
         found = [matches(word, r.label) for r in build_rows(word, [], actions, None)]
         assert found == sorted(found, reverse=True), word
+
+
+def test_no_number_of_matching_captions_hides_a_command(qtbot):
+    from app.views.command_palette import MAX_RESULTS, action_rows
+
+    actions = action_rows(_window(qtbot)._menu_actions)
+    for action in actions:
+        segs = [
+            CaptionSegment(start_ms=i * 1000, end_ms=i * 1000 + 500, text=action.label)
+            for i in range(MAX_RESULTS + 1)
+        ]
+        rows = build_rows(action.label, segs, actions, lambda s: None)
+        assert action.id in [r.id for r in rows], action.id
+        # Captions still come first, and a long video does not fill the list.
+        assert rows[0].section == "cues"
+        assert len([r for r in rows if r.section == "cues"]) == MAX_RESULTS
