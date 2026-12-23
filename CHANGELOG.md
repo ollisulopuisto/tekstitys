@@ -7,6 +7,12 @@ and this project adheres to [Calendar Versioning](https://calver.org/) (`vYY.MM.
 
 ## [Unreleased]
 
+### Added
+- More commands are in the menus and the command palette (⌘K): a new Playback
+  menu, Trim Start and Trim End, the selected caption's times and words, and
+  everything under Review. The palette shows the plain keys too, such as Space
+  and I, and puts commands whose name you typed first.
+
 ### Changed
 - Buttons and captions no longer look alike: buttons are soft and lie on a
   surface of their own, and the caption blocks on the timeline have square

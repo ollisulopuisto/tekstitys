@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (
 )
 
 from app import labels, theme
+from app.shortcuts import COMMANDS, bind_button, tooltip
 from app.views.caption_panel import format_timestamp
 from app.views.tile_buttons import SMALL_QSS, set_icon
 from app.views.video_canvas import VideoCanvasWidget
@@ -157,6 +158,7 @@ class VideoPlayerWidget(QWidget):
         set_icon(self.play_btn, "play")
         self.play_btn.setIconSize(QSize(12, 12))
         self.play_btn.setFixedWidth(74)
+        self.play_btn.setToolTip(tooltip("play_pause"))
         self.play_btn.clicked.connect(self.toggle_play_pause)
         buttons_row.addWidget(self.play_btn)
 
@@ -165,22 +167,30 @@ class VideoPlayerWidget(QWidget):
         set_icon(self.stop_btn, "stop")
         self.stop_btn.setIconSize(QSize(12, 12))
         self.stop_btn.setFixedWidth(68)
-        self.stop_btn.setToolTip("Stop and go back to the start of the trim")
+        self.stop_btn.setToolTip(tooltip("stop"))
         self.stop_btn.clicked.connect(self.stop)
         buttons_row.addWidget(self.stop_btn)
 
         # Mark the trim's start / end at the playhead (also the I and O keys)
         self.mark_in_btn = QPushButton(labels.label("Trim start"))
-        self.mark_in_btn.setToolTip("Trim start (I)\nThe video starts at the playhead.")
+        self.mark_in_btn.setToolTip(tooltip("trim_start"))
         self.mark_in_btn.clicked.connect(self.mark_in_requested)
         self.mark_out_btn = QPushButton(labels.label("Trim end"))
-        self.mark_out_btn.setToolTip("Trim end (O)\nThe video ends at the playhead.")
+        self.mark_out_btn.setToolTip(tooltip("trim_end"))
         self.mark_out_btn.clicked.connect(self.mark_out_requested)
         for btn in (self.mark_in_btn, self.mark_out_btn):
             # Clicking must not take focus, or Space would press the button
             # instead of playing and pausing.
             btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
             buttons_row.addWidget(btn)
+
+        for btn, command_id in (
+            (self.play_btn, "play_pause"),
+            (self.stop_btn, "stop"),
+            (self.mark_in_btn, "trim_start"),
+            (self.mark_out_btn, "trim_end"),
+        ):
+            bind_button(btn, command_id)
 
         # Scrubber, full width: it sits between the buttons and the times below
         self.slider = Scrubber()
@@ -222,36 +232,20 @@ class VideoPlayerWidget(QWidget):
         controls_layout.addWidget(self.slider)
         layout.addLayout(controls_layout)
 
-        # Keyboard shortcuts: + / - step one source frame.
-        QShortcut(
-            QKeySequence(Qt.Key.Key_Space), self, activated=self.toggle_play_pause
-        )
-        QShortcut(
-            QKeySequence(Qt.Key.Key_Left),
-            self,
-            activated=lambda: self.seek_relative(-1000),
-        )
-        QShortcut(
-            QKeySequence(Qt.Key.Key_Right),
-            self,
-            activated=lambda: self.seek_relative(1000),
-        )
-        QShortcut(
-            QKeySequence(Qt.Key.Key_BracketRight),
-            self,
-            activated=self._increase_playback_speed,
-        )
-        QShortcut(
-            QKeySequence(Qt.Key.Key_BracketLeft),
-            self,
-            activated=self._decrease_playback_speed,
-        )
-        QShortcut(
-            QKeySequence(Qt.Key.Key_Plus), self, activated=lambda: self.step_frame(1)
-        )
-        QShortcut(
-            QKeySequence(Qt.Key.Key_Minus), self, activated=lambda: self.step_frame(-1)
-        )
+        # The keys live in the registry; the Playback menu runs the same table.
+        self.commands = {
+            "play_pause": self.toggle_play_pause,
+            "stop": self.stop,
+            "back_one_second": lambda: self.seek_relative(-1000),
+            "forward_one_second": lambda: self.seek_relative(1000),
+            "previous_frame": lambda: self.step_frame(-1),
+            "next_frame": lambda: self.step_frame(1),
+            "slower": self._decrease_playback_speed,
+            "faster": self._increase_playback_speed,
+        }
+        for command_id, run in self.commands.items():
+            if key := COMMANDS[command_id].plain_key:
+                QShortcut(QKeySequence(key), self, activated=run)
 
     def set_frame_rate(self, fps: float) -> None:
         if fps > 0:
