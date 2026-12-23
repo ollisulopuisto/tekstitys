@@ -175,7 +175,7 @@ class _RowDelegate(QStyledItemDelegate):
         if section:
             font = QFont(option.font)
             font.setBold(True)
-            font.setPointSizeF(font.pointSizeF() * 0.85)
+            font.setPixelSize(11)
             painter.setFont(font)
             painter.setPen(QColor(theme.token("text_secondary")))
             painter.drawText(
@@ -208,7 +208,7 @@ class _RowDelegate(QStyledItemDelegate):
                 cap.adjusted(0.5, 0.5, -0.5, -0.5), KEYCAP_RADIUS, KEYCAP_RADIUS
             )
             font = QFont(option.font)
-            font.setPointSizeF(font.pointSizeF() * 0.85)
+            font.setPixelSize(11)
             painter.setFont(font)
             painter.setPen(quiet)
             painter.drawText(cap, int(Qt.AlignmentFlag.AlignCenter), badge)
@@ -235,7 +235,7 @@ class _RowDelegate(QStyledItemDelegate):
         if subtitle:
             half = label_rect.height() // 2
             small = QFont(option.font)
-            small.setPointSizeF(small.pointSizeF() * 0.85)
+            small.setPixelSize(11)
             top = label_rect.adjusted(0, 3, 0, -half + 3)
             bottom = label_rect.adjusted(0, half - 3, 0, -3)
             painter.setFont(small)

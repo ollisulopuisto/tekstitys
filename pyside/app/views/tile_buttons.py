@@ -145,16 +145,18 @@ def dot_url() -> str:
     return _icon_file("dot", theme.token("text_on_accent_fill"))
 
 
+# A command always on screen is soft: a fill and no outline, so that it is not
+# taken for a caption block. The outline is there but unseen, to keep the size
+# when hovering or focus draws it.
 TILE_QSS = """
 QToolButton#tile {
-    background-color: $surface_raised; border: 1px solid $border; border-radius: $radius_sm;
+    background-color: $surface_active; border: 1px solid transparent; border-radius: $radius_sm;
     color: $text; font-size: 11px; font-weight: 500; padding: 3px 4px;
 }
-QToolButton#tile:hover { background-color: $surface_hover; border-color: $border_strong; color: $text; }
-QToolButton#tile:pressed { background-color: $surface_panel; border-color: $border; }
-QToolButton#tile:checked { background-color: $accent_subtle; border-color: $accent; color: $accent_text; }
-QToolButton#tile:checked:hover { border-color: $accent_text; }
-QToolButton#tile:disabled { background-color: $surface_panel; border-color: $border_subtle; color: $text_disabled; }
+QToolButton#tile:hover { background-color: $surface_hover; border-color: $text_secondary; }
+QToolButton#tile:pressed { background-color: $surface_panel; }
+QToolButton#tile:checked { background-color: $surface_active; border-color: $border_strong; }
+QToolButton#tile:disabled { background-color: $surface_panel; border-color: transparent; color: $text_disabled; }
 QToolButton#tile:focus { border-color: $focus_ring; }
 QToolButton[popupMode="2"] { padding-right: 14px; }
 QToolButton::menu-indicator { subcontrol-origin: padding; subcontrol-position: right center; right: 4px; width: 8px; }
@@ -164,17 +166,39 @@ QToolButton#primary {
 }
 QToolButton#primary:hover { background-color: $accent_fill_hover; border-color: $accent_fill_hover; }
 QToolButton#primary:pressed { background-color: $accent_fill_pressed; border-color: $accent_fill; }
-QToolButton#primary:disabled { background-color: $surface_panel; border-color: $border_subtle; color: $text_disabled; }
+QToolButton#primary:disabled { background-color: $surface_panel; border-color: transparent; color: $text_disabled; }
 """
 
 # Plain QPushButtons in the panels: the same quiet look as a tile, one size down.
 SMALL_QSS = """
-QPushButton { background-color: $surface_raised; border: 1px solid $border; border-radius: $radius_sm;
+QPushButton { background-color: $surface_active; border: 1px solid transparent; border-radius: $radius_sm;
     color: $text; font-size: 11px; padding: 2px 8px; }
-QPushButton:hover { background-color: $surface_hover; border-color: $border_strong; color: $text; }
+QPushButton:hover { background-color: $surface_hover; border-color: $text_secondary; }
 QPushButton:pressed { background-color: $surface_panel; }
-QPushButton:checked { background-color: $accent_subtle; border-color: $accent; color: $accent_text; }
-QPushButton:disabled { background-color: $surface_panel; border-color: $border_subtle; color: $text_disabled; }
+QPushButton:checked { background-color: $surface_active; border-color: $border_strong; }
+QPushButton:disabled { background-color: $surface_panel; border-color: transparent; color: $text_disabled; }
+QPushButton:focus { border-color: $focus_ring; }
+"""
+
+# A button on something that floats (a toast) keeps its outline.
+SECONDARY_QSS = """
+QPushButton { background-color: $surface_panel; border: 1px solid $border_strong; border-radius: $radius_sm;
+    color: $text; font-size: 11px; padding: 2px 8px; }
+QPushButton:hover { background-color: $surface_hover; }
+QPushButton:pressed { background-color: $surface_active; }
+QPushButton:focus { border-color: $focus_ring; }
+"""
+
+# Buttons that touch are one choice. What is on is neutral, not the accent: one
+# of them is always on.
+SEGMENT_QSS = """
+QToolButton#segment {
+    background-color: $surface_panel; border: 1px solid $border; color: $text_secondary;
+    font-size: 11px; font-weight: 500; padding: 3px 12px;
+}
+QToolButton#segment:hover { background-color: $surface_hover; color: $text; }
+QToolButton#segment:checked { background-color: $surface_active; border-color: $border_strong; color: $text; font-weight: 600; }
+QToolButton#segment:focus { border-color: $focus_ring; }
 """
 
 # One height for every control in a row: tiles, combo boxes, small buttons.
@@ -218,17 +242,32 @@ def tile(
     return button
 
 
-def chip(text: str, tooltip: str = "") -> QToolButton:
-    """A checkable text-only toggle, lit while it is the active mode."""
-    button = QToolButton()
-    button.setObjectName("tile")
-    theme.style(button, TILE_QSS)
-    button.setText(labels.label(text))
-    button.setCheckable(True)
-    button.setToolTip(tooltip)
-    button.setMinimumHeight(ROW_HEIGHT)
-    button.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-    return button
+def segments(choices) -> list[QToolButton]:
+    """Joined toggles for (text, tooltip) pairs: a choice of one. Put them in a
+    row without spacing; only the ends of the row are rounded."""
+    buttons = []
+    last = len(choices) - 1
+    for i, (text, tooltip) in enumerate(choices):
+        button = QToolButton()
+        button.setObjectName("segment")
+        corners = ""
+        if i == 0:
+            corners += (
+                "border-top-left-radius: $radius_sm; "
+                "border-bottom-left-radius: $radius_sm; "
+            )
+        if i == last:
+            corners += (
+                "border-top-right-radius: $radius_sm; "
+                "border-bottom-right-radius: $radius_sm; "
+            )
+        theme.style(button, SEGMENT_QSS + f"QToolButton#segment {{ {corners}}}")
+        button.setText(labels.label(text))
+        button.setCheckable(True)
+        button.setToolTip(tooltip)
+        button.setFixedHeight(ROW_HEIGHT)
+        buttons.append(button)
+    return buttons
 
 
 # The top bar's tiles: same look as tile(), at the short height.

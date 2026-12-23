@@ -4,7 +4,7 @@ block, and at rest the window says only what differs from the default."""
 import re
 
 import pytest
-from PySide6.QtWidgets import QAbstractButton, QPushButton, QToolButton
+from PySide6.QtWidgets import QAbstractButton, QLabel, QPushButton, QToolButton
 
 from app import theme
 from app.models.captions import CaptionSegment
@@ -142,4 +142,5 @@ def test_the_window_does_not_talk_about_seek_times(window):
     """A measurement for the developer, not something a person can act on."""
     window._on_seek_latency(12.3)
     assert "ms" not in window.status.currentMessage()
-    assert not window.player.latency_lbl.isVisibleTo(window)
+    shown = [label.text() for label in window.player.findChildren(QLabel)]
+    assert not [text for text in shown if "Seek" in text]

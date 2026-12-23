@@ -103,7 +103,7 @@ class CaptionOverlayWidget(QWidget):
 
             # Badge showing current % position
             badge_text = f"{self.anchor_y_pct:.1f}%"
-            badge_font = QFont("Helvetica Neue", 10, QFont.Weight.Bold)
+            badge_font = theme.font(11, QFont.Weight.DemiBold)
             painter.setFont(badge_font)
             painter.setPen(Qt.PenStyle.NoPen)
             painter.setBrush(QColor(theme.token("accent_fill")))
@@ -119,7 +119,7 @@ class CaptionOverlayWidget(QWidget):
         # editor preview shows what the export will actually look like.
         if self.current_segment and self.current_segment.text.strip():
             text = self.current_segment.text.strip()
-            font = QFont("Helvetica Neue", 16, QFont.Weight.Bold)
+            font = theme.font(18, QFont.Weight.Bold)
             metrics = QFontMetrics(font)
             text_rect = metrics.boundingRect(text)
 

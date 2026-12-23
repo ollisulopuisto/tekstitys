@@ -149,8 +149,8 @@ class VideoCanvasWidget(QWidget):
         # Initialize fonts database
         init_app_fonts()
 
-        self._badge_font = QFont("Helvetica Neue", 10, QFont.Weight.Bold)
-        self._safe_label_font = QFont("Helvetica Neue", 8, QFont.Weight.Bold)
+        self._badge_font = theme.font(11, QFont.Weight.DemiBold)
+        self._safe_label_font = theme.font(11, QFont.Weight.DemiBold)
 
     def set_active_safe_platforms(self, platforms: set[str]) -> None:
         self.active_safe_platforms = set(platforms)

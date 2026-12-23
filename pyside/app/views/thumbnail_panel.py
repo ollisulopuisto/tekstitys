@@ -6,6 +6,7 @@ be saved, so the words can be checked before the PNG is written.
 
 from PySide6.QtCore import QSize, Qt, Signal
 from app import theme
+from app.views.tile_buttons import SMALL_QSS
 from app import labels
 from app.models.captions import CaptionStyle
 from app.views.caption_panel import format_timestamp
@@ -166,6 +167,8 @@ class ThumbnailPanel(QWidget):
         )
         self.suggest_btn.clicked.connect(self.suggest_requested.emit)
         side.addWidget(self.suggest_btn)
+        for button in (self.capture_btn, self.save_btn, self.suggest_btn):
+            theme.style(button, SMALL_QSS)
         side.addStretch()
         layout.addLayout(side, stretch=1)
 

@@ -8,7 +8,6 @@ from PySide6.QtGui import (
     QFontMetrics,
     QMouseEvent,
     QPainter,
-    QPainterPath,
     QPen,
     QPixmap,
     QPolygonF,
@@ -88,8 +87,8 @@ def _timeline_fonts() -> tuple[QFont, QFont]:
     global _fonts
     if _fonts is None:
         _fonts = (
-            QFont("Helvetica Neue", 8),
-            QFont("Helvetica Neue", 10, QFont.Weight.Medium),
+            theme.font(11),
+            theme.font(12, QFont.Weight.Medium),
         )
     return _fonts
 
@@ -770,13 +769,11 @@ class VisualTimelineWidget(QWidget):
         seg_w = max(6.0, x_end - x_start)
 
         block_rect = QRectF(x_start, track_y, seg_w, track_h)
-        path = QPainterPath()
-        path.addRoundedRect(block_rect, 4, 4)
-
+        # Square: the edges are edit points, and a rounded block looks like a button.
         is_selected = seg == self.selected_segment
-        painter.fillPath(path, _C.cue_bg_selected if is_selected else _C.cue_bg)
+        painter.setBrush(_C.cue_bg_selected if is_selected else _C.cue_bg)
         painter.setPen(_C.cue_border_selected if is_selected else _C.cue_border)
-        painter.drawPath(path)
+        painter.drawRect(block_rect)
 
         # Draw text inside block with clipping/elision
         if seg_w > 20:

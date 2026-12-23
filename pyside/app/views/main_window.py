@@ -83,7 +83,7 @@ from app.views.command_palette import CommandPalette, action_rows
 from app.views.settings_window import SettingsWindow
 from app.services import vision_frames
 from app.views.thumbnail_panel import ThumbnailPanel
-from app.views.tile_buttons import ROW_HEIGHT, chip, dense_tile
+from app.views.tile_buttons import ROW_HEIGHT, SMALL_QSS, dense_tile, segments
 from app.views.flow_layout import FlowLayout
 from app.views.timeline import TimelineScroll, VisualTimelineWidget
 from app.views.toast import Toast
@@ -369,6 +369,10 @@ class MainWindow(QMainWindow):
     def _setup_ui(self) -> None:
         central = QWidget(self)
         self.setCentralWidget(central)
+        # The controls have a level of their own; the content (the picture, the
+        # caption table, the timeline) lies on another.
+        central.setObjectName("controls")
+        theme.style(central, "QWidget#controls { background-color: $surface_raised; }")
         root_layout = QVBoxLayout(central)
         root_layout.setContentsMargins(8, 8, 8, 8)
         root_layout.setSpacing(8)
@@ -515,8 +519,6 @@ class MainWindow(QMainWindow):
         self.output_btn = dense_tile(
             "Output",
             "gear",
-            "What Render makes: the export shape, crop, proof copy, "
-            "intro/outro and logo. Opens the output settings.",
         )
         self.output_btn.clicked.connect(self._show_output_panel)
 
@@ -747,7 +749,7 @@ class MainWindow(QMainWindow):
             QSlider::sub-page:horizontal { background: $accent; border-radius: $radius_xs; }
             QSlider::handle:horizontal { background: $text; width: 14px; margin: -4px 0; border-radius: $radius_handle; }
             QStatusBar { background-color: $surface_panel; border-top: 1px solid $border_subtle; color: $text_secondary; }
-            QSplitter::handle { background-color: $surface_raised; }
+            QSplitter::handle { background-color: $border_subtle; }
             QTabBar::tab { background: $surface_panel; color: $text_secondary; padding: 7px 10px; border-top-left-radius: $radius_md; border-top-right-radius: $radius_md; font-weight: 600; margin-right: 2px; }
             QTabBar::tab:selected { background: $accent_subtle; color: $accent_text; }
             QTabBar::tab:hover:!selected { background: $surface_raised; color: $text; }
@@ -845,14 +847,18 @@ class MainWindow(QMainWindow):
         self.player.canvas.set_crop_fill(offered and self._crop_mode() != "fit")
 
     def _update_output_summary(self) -> None:
-        """The Output tile says what Render currently makes, at a glance."""
+        """The Output tile names what differs from the defaults; its tooltip
+        says everything Render makes."""
         fmt = self.format_combo.currentData()
         fmt = "Source" if fmt == "source" else str(fmt)
         side = self.proof_combo.currentData()
         proof = f"+{side}p" if side else "No proof"
-        self.output_btn.setText(
-            f"Output \u00b7 {fmt} \u00b7 {proof} \u00b7 "
-            f"{self.bumpers_btn.text()} \u00b7 {self.bug_btn.text()}"
+        now = [fmt, proof, self.bumpers_btn.text(), self.bug_btn.text()]
+        usual = ("Source", f"+{PROOF_COPIES[1][1]}p", "No intro/outro", "No logo")
+        differs = [value for value, plain in zip(now, usual) if value != plain]
+        self.output_btn.setText(" \u00b7 ".join(["Output", *differs]))
+        self.output_btn.setToolTip(
+            f"What Render makes: {', '.join(now)}.\nOpens the output settings."
         )
 
     def _show_output_panel(self) -> None:
@@ -2163,26 +2169,27 @@ class MainWindow(QMainWindow):
         row = QHBoxLayout()
         row.setSpacing(6)
         self.edit_group = QButtonGroup(self)
-        for mode, label, tip in (
-            (
-                "regular",
+        modes = {
+            "regular": (
                 "Regular edit",
                 "Drag a caption's edge to retime it; a boundary shared with "
                 "a neighbour moves both sides",
             ),
-            (
-                "rolling",
+            "rolling": (
                 "Rolling edit",
                 "Drag the splice between two captions: one grows as the other shrinks",
             ),
-        ):
-            button = chip(label, tip)
+        }
+        joined = QHBoxLayout()
+        joined.setSpacing(0)
+        for mode, button in zip(modes, segments(list(modes.values()))):
             button.setChecked(mode == self.timeline.edit_mode)
             button.clicked.connect(
                 lambda _checked=False, m=mode: self.timeline.set_edit_mode(m)
             )
             self.edit_group.addButton(button)
-            row.addWidget(button)
+            joined.addWidget(button)
+        row.addLayout(joined)
         row.addStretch()
         for label, tip, action in (
             ("−", "Zoom out", lambda: self.timeline_scroll.zoom_by(0.8)),
@@ -2190,6 +2197,8 @@ class MainWindow(QMainWindow):
             ("+", "Zoom in", lambda: self.timeline_scroll.zoom_by(1.25)),
         ):
             button = QPushButton(label)
+            theme.style(button, SMALL_QSS)
+            button.setFixedHeight(ROW_HEIGHT)
             button.setToolTip(tip)
             button.clicked.connect(action)
             row.addWidget(button)
@@ -2542,7 +2551,6 @@ class MainWindow(QMainWindow):
 
     def _on_seek_latency(self, latency_ms: float) -> None:
         self._seek_latencies.append(latency_ms)
-        self.status.showMessage(f"Seek executed in {latency_ms:.1f} ms", 2000)
 
     def dragEnterEvent(self, event: QDragEnterEvent) -> None:
         if event.mimeData().hasUrls():
