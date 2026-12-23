@@ -7,18 +7,20 @@ and this project adheres to [Calendar Versioning](https://calver.org/) (`vYY.MM.
 
 ## [Unreleased]
 
+## [v26.12.23.2] - 2026-12-23
+
 ### Changed
 - Messages no longer stop you with a box to click away. They show at the foot of
   the window and go by themselves; an error stays until you close it, and a long
   one can be copied whole. Where something is missing, the message has the button
   for it: Open Video… or Transcribe.
+- Errors say what did not happen, for example "The video was not rendered", and
+  then why.
 - Settings (⌘,) is one window with three panes: General, Transcription and
   Accounts. It stays open beside your work, and every change holds at once.
 - The review portal's address and token are set in Settings, Accounts, where you
   can also test the connection. Publishing no longer asks for them.
 - Automatic update checks can be turned off in Settings, General.
-- Errors say what did not happen, for example "The video was not rendered", and
-  then why.
 
 ## [v26.12.23.1] - 2026-12-23
 
