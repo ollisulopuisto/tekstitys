@@ -878,3 +878,8 @@ def test_a_mixed_reel_with_fades_whips_and_slides_renders_whole(tmp_path):
         check=True,
     ).stdout.strip()
     assert 224 <= int(count) <= 226  # 7.5 s at 30 fps
+
+
+@pytest.mark.parametrize("size", [None, (0, 0), (100, 0), (0, 100), (100, -1)])
+def test_a_picture_of_unknown_shape_is_fitted(size):
+    assert looks.auto_layout(size) == "blur"

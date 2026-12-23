@@ -50,3 +50,12 @@ def test_loading_again_keeps_what_was_typed(dialog):
     values = dialog.values()
     assert (values["series"], values["episode"]) == ("Podi", "Jakso 3")
     assert items(dialog.episode) == ["Jakso 1", "Jakso 2"]
+
+
+def test_the_episodes_come_when_the_portal_answers_later(dialog):
+    """The series was typed while the portal was away."""
+    dialog._series = []
+    dialog.series.setEditText("Uutiset")
+    assert items(dialog.episode) == []
+    dialog.load_series()
+    assert items(dialog.episode) == ["Maanantai"]

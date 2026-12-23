@@ -547,3 +547,12 @@ def test_the_anchor_badge_is_a_solid_accent_with_text_on_accent(qtbot, qapp):
     finally:
         qapp.setPalette(original)
         theme.refresh()
+
+
+def test_nothing_is_fitted_into_nothing():
+    from PySide6.QtCore import QRectF
+
+    room = QRectF(0, 0, 100, 50)
+    assert VideoCanvasWidget._fit(room, 1.0) == QRectF(25, 0, 50, 50)
+    for outer, aspect in ((room, 0), (room, -1), (QRectF(0, 0, 0, 50), 1.0)):
+        assert VideoCanvasWidget._fit(outer, aspect).isEmpty()

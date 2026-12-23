@@ -113,3 +113,20 @@ def test_choosing_a_caption_selects_it_in_the_table_and_on_the_timeline(window):
     window._on_segment_selected(chosen)
     assert window.caption_panel.cue_table.currentRow() == 1
     assert window.timeline.selected_segment is chosen
+
+
+def test_a_late_caption_picture_does_not_release_a_newer_request(qtbot, window):
+    """An edit makes the pictures asked for before it stale; one of them coming
+    in late must not let the same picture be asked for a third time."""
+    cue = {"startMs": 0, "endMs": 2000}
+    window._layer_pending.clear()
+    window._layer_epoch += 1
+    assert window._request_caption_layer(cue)
+    _, old = window.core.last("generatePreviewFrame")
+    window._layer_epoch += 1
+    window._layer_pending.clear()
+    assert window._request_caption_layer(cue)
+    in_flight = window._layer_in_flight
+    old.set_result({"imageData": ""})
+    qtbot.waitUntil(lambda: window._layer_in_flight < in_flight)
+    assert 0 in window._layer_pending

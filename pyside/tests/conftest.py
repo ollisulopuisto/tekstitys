@@ -132,6 +132,8 @@ def sample_video():
     if SAMPLE_VIDEO.exists() or not ffmpeg:
         return SAMPLE_VIDEO
     SAMPLE_VIDEO.parent.mkdir(parents=True, exist_ok=True)
+    # Under its name only when whole: another run may be looking for it.
+    part = SAMPLE_VIDEO.with_name(f"test_input.{os.getpid()}.mp4")
     # Not every ffmpeg build has libx264; the bundled macOS one may not.
     for codec in ("libx264", "h264_videotoolbox", "mpeg4"):
         result = subprocess.run(
@@ -155,12 +157,20 @@ def sample_video():
                 "-c:a",
                 "aac",
                 "-shortest",
-                str(SAMPLE_VIDEO),
+                str(part),
             ],
             capture_output=True,
             timeout=120,
         )
         if result.returncode == 0:
+            part.replace(SAMPLE_VIDEO)
             break
-        SAMPLE_VIDEO.unlink(missing_ok=True)
+        part.unlink(missing_ok=True)
     return SAMPLE_VIDEO
+
+
+@pytest.fixture
+def own_video(sample_video, tmp_path):
+    """A copy of the sample for one test. The app writes beside the video, so
+    tests sharing one file overwrite each other when two runs overlap."""
+    return Path(shutil.copy(sample_video, tmp_path / "sample.mp4"))

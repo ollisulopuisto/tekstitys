@@ -9,7 +9,7 @@ from app.core_client import CoreClient
 # ffmpeg's banner does during transcription, and answers each request with its id.
 FAKE_CORE = """\
 #!{python}
-import json, sys
+import json, os, sys, time
 for line in sys.stdin:
     req = json.loads(line)
     if req["method"] == "hang":
@@ -19,7 +19,12 @@ for line in sys.stdin:
         sys.stdout.flush()
         continue
     if req["method"] == "die":
-        sys.exit("out of memory")
+        # The answers end before the reason and the exit code are there.
+        os.close(1)
+        time.sleep(0.3)
+        sys.stderr.write("out of memory\\n")
+        sys.stderr.flush()
+        os._exit(3)
     sys.stderr.write(("ffmpeg chatter " * 64 + "\\n") * {chatter_lines})
     sys.stderr.flush()
     sys.stdout.write(json.dumps({{"id": req["id"], "result": req["params"]}}) + "\\n")
@@ -108,9 +113,10 @@ def test_a_core_that_dies_fails_its_calls_and_says_why(qtbot, fake_core, caplog)
     client = fake_core(chatter_lines=0)
     waiting = client.call("hang", None)
     try:
-        with qtbot.waitSignal(client.core_exited, timeout=5000):
+        with qtbot.waitSignal(client.core_exited, timeout=5000) as exited:
             client.call("die", None)
-        with pytest.raises(RuntimeError, match="exited"):
+        assert exited.args == [3]
+        with pytest.raises(RuntimeError, match="exited with code 3"):
             waiting.result(timeout=5.0)
         assert "out of memory" in caplog.text
     finally:

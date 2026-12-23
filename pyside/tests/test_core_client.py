@@ -1,3 +1,4 @@
+from app.services import media
 from app.core_client import CoreClient
 
 
@@ -11,14 +12,10 @@ def test_core_client_check_orukeet_installed(qapp):
         client.close()
 
 
-def test_core_client_extract_first_frame(qapp):
-    from pathlib import Path
-
-    repo_root = Path(__file__).resolve().parents[2]
-    sample = str((repo_root / "rust" / "bin" / "test_input.mp4").resolve())
+def test_core_client_extract_first_frame(qapp, own_video):
     client = CoreClient()
     try:
-        fut = client.call("extractFirstFrame", {"videoPath": sample})
+        fut = client.call("extractFirstFrame", {"videoPath": str(own_video)})
         result = fut.result(timeout=10.0)
         assert "imageData" in result
         data = result["imageData"]
@@ -27,11 +24,7 @@ def test_core_client_extract_first_frame(qapp):
         client.close()
 
 
-def test_core_client_burn_captions(qapp, tmp_path):
-    from pathlib import Path
-
-    repo_root = Path(__file__).resolve().parents[2]
-    sample = str((repo_root / "rust" / "bin" / "test_input.mp4").resolve())
+def test_core_client_burn_captions(qapp, own_video):
     client = CoreClient()
 
     progress_events = []
@@ -41,7 +34,7 @@ def test_core_client_burn_captions(qapp, tmp_path):
 
     try:
         params = {
-            "inputVideo": sample,
+            "inputVideo": str(own_video),
             "segments": [{"startMs": 0, "endMs": 1500, "text": "Burned caption test"}],
             "exportFormats": ["16:9"],
             "karaoke": False,
@@ -55,10 +48,7 @@ def test_core_client_burn_captions(qapp, tmp_path):
         fut = client.call("burn", params)
         res = fut.result(timeout=30.0)
         assert isinstance(res, list) and len(res) > 0
-        output_file = res[0].get("captionedVideo", "")
-        assert output_file and Path(output_file).exists()
+        assert media.size(res[0]["captionedVideo"]) == (1920, 1080)
         qapp.processEvents()
     finally:
         client.close()
-        if "output_file" in locals() and output_file:
-            Path(output_file).unlink(missing_ok=True)

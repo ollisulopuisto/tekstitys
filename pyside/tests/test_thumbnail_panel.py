@@ -70,3 +70,15 @@ def test_preview_follows_the_title_field(qtbot):
     panel.title_edit.setText("Otsikko")
     assert panel.preview.pixmap().toImage() != first
     assert panel.rendered().size() == _frame().size()
+
+
+def test_another_frame_replaces_the_one_shown(qtbot):
+    panel = ThumbnailPanel()
+    qtbot.addWidget(panel)
+    panel.show()
+    for colour in ("#336699", "#993366"):
+        frame = _frame()
+        frame.fill(QColor(colour))
+        panel.set_frame(frame)
+        shown = panel.preview.pixmap().toImage()
+        assert shown.pixelColor(shown.rect().center()).name() == colour

@@ -161,3 +161,27 @@ def test_loading_another_source_resets_frame_step_rate(qtbot, tmp_path):
     player.load_video(str(tmp_path / "absent.mp4"))
     assert player._frame_duration_ms == 1000 / 30
     player.release()
+
+
+def test_play_shows_pause_and_release_stops(qtbot, monkeypatch):
+    from PySide6.QtMultimedia import QMediaPlayer
+
+    player = VideoPlayerWidget()
+    qtbot.addWidget(player)
+    did = []
+    for name in ("play", "pause", "stop"):
+        monkeypatch.setattr(
+            player.media_player, name, lambda name=name: did.append(name)
+        )
+    player.toggle_play_pause()
+    assert (did, player.play_btn.text()) == (["play"], "Pause")
+    monkeypatch.setattr(
+        player.media_player,
+        "playbackState",
+        lambda: QMediaPlayer.PlaybackState.PlayingState,
+    )
+    player.toggle_play_pause()
+    assert (did, player.play_btn.text()) == (["play", "pause"], "Play")
+    player.release()
+    assert did[-1] == "stop"
+    assert player.media_player.source().isEmpty()

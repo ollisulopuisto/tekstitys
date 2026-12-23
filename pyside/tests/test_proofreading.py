@@ -178,3 +178,22 @@ def test_hardened_typography_patterns_keep_matches():
     assert not _RE_CURRENCY.search("0" * 100000)
     assert excluded_text("hello\n   > quoted")
     assert not excluded_text("\n" * 100000)
+
+
+def test_the_bundled_library_is_set_up_before_the_first_check(monkeypatch):
+    order = []
+    monkeypatch.setattr(p, "configure_bundle", lambda: order.append("set up"))
+    monkeypatch.setattr(p, "_check", lambda *args: order.append("check") or ())
+    p.check_snapshot((p.Cue("x"),), "errors")
+    assert order == ["set up", "check"]
+
+
+def test_new_findings_are_counted_under_the_table(qtbot):
+    from app.views.caption_panel import CaptionPanelWidget
+
+    panel = CaptionPanelWidget()
+    qtbot.addWidget(panel)
+    found = p.Issue(0, 1, "why", (), "grammar")
+    panel.proofreader.rows = ((found, found),)
+    panel.proofreader.changed.emit()
+    assert "2 grammar" in panel.strip_label.text()
