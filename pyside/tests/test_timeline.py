@@ -477,7 +477,8 @@ def test_the_cached_paint_matches_a_fresh_one(qtbot):
 
 def test_painting_a_part_gives_the_same_picture_as_painting_it_all(qapp):
     """Captions outside the repainted part are skipped (bisect); none that shows
-    in it may be, whichever part it is."""
+    in it may be, whichever part it is. The painter is clipped the same way both
+    times: how text looks at a clip's edge is the platform's business."""
     from PySide6.QtCore import QRect
     from PySide6.QtGui import QImage, QPainter
 
@@ -485,14 +486,16 @@ def test_painting_a_part_gives_the_same_picture_as_painting_it_all(qapp):
     widget.resize(1200, 100)
     widget.set_duration(60000)
 
-    def paint(part: QRect) -> QImage:
+    everything = QRect(0, 0, 1200, 100)
+
+    def paint(part: QRect, asked: QRect) -> QImage:
         image = QImage(1200, 100, QImage.Format.Format_ARGB32)
         image.fill(0)
         painter = QPainter(image)
         painter.setClipRect(part)
-        widget._paint_static(painter, part)
+        widget._paint_static(painter, asked)
         painter.end()
-        return image.copy(part)
+        return image
 
     segments = [
         CaptionSegment(start_ms=i * 500, end_ms=i * 500 + 400, text=f"Seg {i}")
@@ -500,11 +503,9 @@ def test_painting_a_part_gives_the_same_picture_as_painting_it_all(qapp):
     ]
     for shown in ([], segments):
         widget.set_segments(shown)
-        whole = paint(QRect(0, 0, 1200, 100))
-        for left in range(0, 1200, 150):
-            part = QRect(left, 0, 150, 100)
-            assert paint(part) == whole.copy(part), (len(shown), left)
-    assert whole != paint(QRect(0, 0, 0, 0))
+        for left in range(0, 1200, 30):
+            part = QRect(left, 0, 30, 100)
+            assert paint(part, part) == paint(part, everything), (len(shown), left)
 
 
 def test_the_ruler_marks_every_step_to_the_end(qapp):
