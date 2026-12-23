@@ -54,9 +54,10 @@ def test_output_button_opens_a_panel_with_every_render_setting(qtbot):
 def test_output_summary_tracks_the_settings(qtbot):
     window = MainWindow()
     qtbot.addWidget(window)
-    text = window.output_btn.text()
-    assert "Source" in text and "+720p" in text
-    assert "No intro/outro" in text and "No logo" in text
+    # What a new video gets anyway is not listed; the tooltip still says it all.
+    assert window.output_btn.text() == "Output"
+    assert "+720p" in window.output_btn.toolTip()
+    assert "No logo" in window.output_btn.toolTip()
 
     window.format_combo.setCurrentIndex(window.format_combo.findData("9:16"))
     assert "9:16" in window.output_btn.text()
@@ -67,6 +68,7 @@ def test_output_summary_tracks_the_settings(qtbot):
     QSettings().setValue(BUMPERS["intro"], "/tmp/channel-ident.mov")
     window._update_bumpers_button()
     assert "+ intro" in window.output_btn.text()
+    assert "No logo" not in window.output_btn.text()
 
 
 def test_video_menu_opens_the_output_panel(qtbot):

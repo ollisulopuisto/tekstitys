@@ -362,6 +362,22 @@ def test_type_sizes_and_weights_come_from_the_compact_scale():
     assert offenders == []
 
 
+def test_painted_text_uses_the_system_font_at_a_size_on_the_scale():
+    """A QFont made in painting code is in no style sheet, so the check above did
+    not see the timeline's 8 px ruler. Such a font comes from theme.font()."""
+    offenders = [
+        f"{path.relative_to(APP)}:{n}"
+        for path, n, line in _app_lines()
+        if re.search(r"QFont\(\s*[\"']|setPointSize", line)
+        and path.name != "captions.py"
+    ]
+    assert offenders == []
+    for size in (11, 12, 14, 18):
+        assert theme.font(size).pixelSize() == size
+    with pytest.raises(ValueError):
+        theme.font(10)
+
+
 def test_buttons_have_the_button_radius():
     from app.views.tile_buttons import SMALL_QSS, TILE_QSS
 
