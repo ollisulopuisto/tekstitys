@@ -346,3 +346,16 @@ def test_a_row_with_a_subtitle_is_taller_and_no_row_is_cut(qtbot, monkeypatch):
     for i in range(palette.list.count()):
         rect = palette.list.visualItemRect(palette.list.item(i))
         assert rect.bottom() <= viewport.bottom() or rect.top() > viewport.bottom()
+
+
+def test_a_command_whose_name_matches_comes_before_one_whose_hint_does(qtbot):
+    """Enter runs the first row: "trim" must not run Stop, whose hint says
+    "the start of the trim"."""
+    from app.views.command_palette import action_rows, matches
+
+    window = _window(qtbot)
+    actions = action_rows(window._menu_actions)
+    words = {word.strip("…").casefold() for r in actions for word in r.label.split()}
+    for word in sorted(words):
+        found = [matches(word, r.label) for r in build_rows(word, [], actions, None)]
+        assert found == sorted(found, reverse=True), word
