@@ -34,6 +34,7 @@ def portal_from_settings() -> Portal | None:
 class PublishDialog(QDialog):
     def __init__(
         self,
+        portal: Portal,
         video_path: str,
         label: str,
         episode: str,
@@ -45,16 +46,7 @@ class PublishDialog(QDialog):
         settings = QSettings()
         self._series: list[dict] = []
 
-        self.url = QLineEdit(str(settings.value(URL_KEY, "", type=str) or ""))
-        self.url.setPlaceholderText("https://review.example.com")
-        self.token = QLineEdit(str(settings.value(TOKEN_KEY, "", type=str) or ""))
-        self.token.setEchoMode(QLineEdit.EchoMode.Password)
-        self.token.setPlaceholderText("PORTAL_ADMIN_TOKEN")
-        connect = QPushButton("Connect")
-        connect.clicked.connect(self.load_series)
-        server = QHBoxLayout()
-        server.addWidget(self.token, 1)
-        server.addWidget(connect)
+        self.portal = portal
 
         self.series = QComboBox()
         self.series.setEditable(True)
@@ -78,8 +70,6 @@ class PublishDialog(QDialog):
         self.status.setWordWrap(True)
 
         form = QFormLayout(self)
-        form.addRow("Portal:", self.url)
-        form.addRow("Admin token:", server)
         form.addRow("Series:", self.series)
         form.addRow("Episode:", self.episode)
         form.addRow("Label:", self.label)
@@ -94,11 +84,7 @@ class PublishDialog(QDialog):
         buttons.rejected.connect(self.reject)
         form.addRow(buttons)
 
-        if self.url.text() and self.token.text():
-            self.load_series()
-
-    def portal(self) -> Portal:
-        return Portal(self.url.text().strip(), self.token.text().strip(), timeout=10)
+        self.load_series()
 
     def load_series(self) -> None:
         typed_series, typed_episode = (
@@ -106,9 +92,11 @@ class PublishDialog(QDialog):
             self.episode.currentText(),
         )
         try:
-            self._series = self.portal().series()
+            self._series = Portal(
+                self.portal.url, self.portal.token, timeout=10
+            ).series()
         except PortalError as err:
-            self.status.setText(str(err))
+            self.status.setText(f"{err} The portal is set in Settings, Accounts.")
             return
         self.series.blockSignals(True)
         self.series.clear()
@@ -148,16 +136,11 @@ class PublishDialog(QDialog):
     def _accept(self) -> None:
         v = self.values()
         missing = [name for name in ("series", "episode", "label") if not v[name]]
-        if not self.url.text().strip() or not self.token.text().strip():
-            missing.insert(0, "portal and admin token")
         if missing:
             self.status.setText("Fill in: " + ", ".join(missing) + ".")
             return
         if not Path(v["video"]).is_file():
             self.status.setText("Choose the video file to publish.")
             return
-        settings = QSettings()
-        settings.setValue(URL_KEY, self.url.text().strip())
-        settings.setValue(TOKEN_KEY, self.token.text().strip())
-        settings.setValue(SERIES_KEY, v["series"])
+        QSettings().setValue(SERIES_KEY, v["series"])
         self.accept()

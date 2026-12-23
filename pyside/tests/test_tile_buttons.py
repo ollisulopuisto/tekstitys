@@ -4,13 +4,13 @@ from app.views import tile_buttons
 
 
 def test_the_chevron_file_is_written_once(qtbot):
-    tile_buttons._chevron_file.cache_clear()
+    tile_buttons._icon_file.cache_clear()
     path = Path(tile_buttons.chevron_url())
     assert path.is_file() and path.stat().st_size > 0
     stamp = path.stat().st_mtime_ns
 
     # A later start finds the file and leaves it alone.
-    tile_buttons._chevron_file.cache_clear()
+    tile_buttons._icon_file.cache_clear()
     assert Path(tile_buttons.chevron_url()) == path
     assert path.stat().st_mtime_ns == stamp
 

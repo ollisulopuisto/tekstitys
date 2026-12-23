@@ -36,7 +36,7 @@ STANDARD = {
     "redo_project": QKeySequence.StandardKey.Redo,
     "zoom_in": QKeySequence.StandardKey.ZoomIn,
     "zoom_out": QKeySequence.StandardKey.ZoomOut,
-    "transcription_settings": QKeySequence.StandardKey.Preferences,
+    "settings": QKeySequence.StandardKey.Preferences,
     "close_window": QKeySequence.StandardKey.Close,
 }
 

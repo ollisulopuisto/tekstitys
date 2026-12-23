@@ -45,6 +45,8 @@ _ICONS = {
     "align": '<path d="M4 6h16M4 12h10M4 18h14"/>',
     "gear": '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/>',
     "chevron": '<path d="M6 9l6 6 6-6"/>',
+    "check": '<path d="M5 12.5l5 5L19 7"/>',
+    "dot": '<circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="1.3"/>',
     "dots": '<circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/>',
     "zoom_in": '<circle cx="11" cy="11" r="7"/><path d="M21 21l-5-5M11 8v6M8 11h6"/>',
     "zoom_out": '<circle cx="11" cy="11" r="7"/><path d="M21 21l-5-5M8 11h6"/>',
@@ -71,10 +73,16 @@ def _render(markup: str, color: str, size: int = 24) -> QPixmap:
 
 
 @lru_cache(maxsize=None)
-def _icon(name: str, normal: str, disabled: str) -> QIcon:
+def _icon(name: str, normal: str, disabled: str, checked: str = "") -> QIcon:
     markup = _ICONS[name]
     out = QIcon()
-    shown = _render(markup, normal)
+    # A checked colour is for a pane button, whose icon is larger.
+    size = 52 if checked else 24
+    shown = _render(markup, normal, size)
+    if checked:
+        lit = _render(markup, checked, size)
+        for mode in (QIcon.Mode.Normal, QIcon.Mode.Active, QIcon.Mode.Selected):
+            out.addPixmap(lit, mode, QIcon.State.On)
     out.addPixmap(shown, QIcon.Mode.Normal)
     out.addPixmap(shown, QIcon.Mode.Active)
     out.addPixmap(shown, QIcon.Mode.Selected)
@@ -82,47 +90,59 @@ def _icon(name: str, normal: str, disabled: str) -> QIcon:
     return out
 
 
-def icon(name: str) -> QIcon:
-    """The named icon in the theme's text and disabled colours."""
-    return _icon(name, theme.token("text"), theme.token("text_disabled"))
+def icon(name: str, checked: str = "") -> QIcon:
+    """The named icon in the theme's text and disabled colours, and in the token
+    `checked` while its button is."""
+    lit = (theme.token(checked),) if checked else ()
+    return _icon(name, theme.token("text"), theme.token("text_disabled"), *lit)
 
 
 _icons: "weakref.WeakKeyDictionary" = weakref.WeakKeyDictionary()
 
 
-def set_icon(button, name: str) -> None:
+def set_icon(button, name: str, checked: str = "") -> None:
     """Give `button` the named icon, redrawn whenever the theme changes."""
-    _icons[button] = name
-    button.setIcon(icon(name))
+    _icons[button] = (name, checked)
+    button.setIcon(icon(name, checked))
 
 
 def _redraw_icons() -> None:
-    for button, name in list(_icons.items()):
+    for button, (name, checked) in list(_icons.items()):
         if shiboken6.isValid(button):
-            button.setIcon(icon(name))
+            button.setIcon(icon(name, checked))
 
 
 theme.signals.changed.connect(_redraw_icons)
 
 
 @lru_cache(maxsize=None)
-def _chevron_file(color: str) -> str:
-    """A drop-down arrow file for style sheets, which can only point at files.
+def _icon_file(name: str, color: str) -> str:
+    """An icon as a file, for style sheets, which can only point at files.
 
     The file is named after its markup, so one left by an earlier run is
-    reused as is and a changed arrow gets a file of its own.
+    reused as is and a changed icon gets a file of its own.
     """
-    svg = _svg(_ICONS["chevron"], color)
+    svg = _svg(_ICONS[name], color)
     digest = hashlib.sha1(svg).hexdigest()[:12]
-    path = Path(tempfile.gettempdir()) / f"pycapslap_chevron_{digest}.png"
+    path = Path(tempfile.gettempdir()) / f"pycapslap_{name}_{digest}.png"
     if not path.is_file():
-        _render(_ICONS["chevron"], color, 16).save(str(path))
+        _render(_ICONS[name], color, 16).save(str(path))
     return path.as_posix()
 
 
 def chevron_url() -> str:
     """The drop-down arrow in the theme's secondary text colour."""
-    return _chevron_file(theme.token("text_secondary"))
+    return _icon_file("chevron", theme.token("text_secondary"))
+
+
+def check_url() -> str:
+    """The tick of a checked box."""
+    return _icon_file("check", theme.token("text_on_accent_fill"))
+
+
+def dot_url() -> str:
+    """The dot of a chosen radio button."""
+    return _icon_file("dot", theme.token("text_on_accent_fill"))
 
 
 TILE_QSS = """
@@ -216,3 +236,5 @@ dense_tile = partial(tile, dense=True)
 
 
 theme.dynamic["chevron_url"] = chevron_url
+theme.dynamic["check_url"] = check_url
+theme.dynamic["dot_url"] = dot_url

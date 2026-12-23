@@ -19,7 +19,7 @@ VideoToolbox. See [CONTRIBUTING.md](CONTRIBUTING.md) for portability work.
 1. Open this repository's [Releases](../../releases) and download `Tekstitys.dmg`
    from the release you want.
 2. Open it and copy Tekstitys to Applications.
-3. Open a video. Use **Transcription Settings** to install/verify the selected
+3. Open a video. Use **Settings → Transcription** to install/verify the selected
    local model and runtime before the first transcription.
 4. Transcribe, check the cue text and timing, choose a style, then render.
 
@@ -89,7 +89,7 @@ uv run tekstitys
 
 The helper installs/copies FFmpeg and ffprobe into `rust/bin/`. The application
 finds the Rust core at `rust/target/release/core`. Model
-installation is still a separate step in Transcription Settings.
+installation is still a separate step in Settings → Transcription.
 
 For Finnish proofreading when running from source:
 

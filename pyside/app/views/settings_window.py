@@ -1,0 +1,510 @@
+"""Settings: a window of panes (Selkeä, Settings). One topic shows at a time, it
+stays beside the work, and every change holds at once."""
+
+from __future__ import annotations
+
+import threading
+from functools import partial
+from typing import Any, Callable
+
+import shiboken6
+from PySide6.QtCore import QSettings, QSize, Qt, Signal
+from PySide6.QtGui import QKeySequence, QShortcut
+from PySide6.QtWidgets import (
+    QButtonGroup,
+    QCheckBox,
+    QComboBox,
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QPushButton,
+    QRadioButton,
+    QSpinBox,
+    QToolButton,
+    QVBoxLayout,
+    QWidget,
+)
+
+from app import labels, theme
+from app.models.captions import DEFAULT_MAX_CAPTION_WORDS
+from app.portal_client import Portal, PortalError
+from app.services import updates
+from app.views.portal_dialog import TOKEN_KEY, URL_KEY
+from app.views.tile_buttons import ROW_HEIGHT, set_icon
+
+PANE_KEY = "settings/pane"
+ENGINE_KEY = "transcription/backend"
+MODEL_KEY = "transcription/whisper_model"
+WORDS_KEY = "transcription/max_caption_words"
+
+WIDTH = 640
+LABEL_WIDTH = 200
+PANES = (("General", "gear"), ("Transcription", "mic"), ("Accounts", "people"))
+ENGINES = (("orukeet", "Orukeet"), ("whisper", "Whisper"))
+WHISPER_MODELS = ["tiny", "base", "small", "medium", "large", "turbo"]
+# Another program's error can run to pages, and nothing here scrolls.
+MAX_STATUS = 280
+
+_WINDOW = """
+QWidget#settings { background-color: $surface_panel; }
+QLabel, QCheckBox, QRadioButton { color: $text; font-size: 12px; }
+QCheckBox:disabled { color: $text_disabled; }
+QCheckBox::indicator, QRadioButton::indicator { width: 14px; height: 14px;
+    background-color: $surface_raised; border: 1px solid $border_strong; }
+QCheckBox::indicator { border-radius: $radius_xs; }
+QRadioButton::indicator { border-radius: $radius_handle; }
+QCheckBox::indicator:checked { background-color: $accent_fill; border-color: $accent_fill;
+    image: url($check_url); }
+QRadioButton::indicator:checked { background-color: $accent_fill; border-color: $accent_fill;
+    image: url($dot_url); }
+QCheckBox::indicator:disabled { background-color: $surface_panel; border-color: $border_subtle; }
+QCheckBox::indicator:focus, QRadioButton::indicator:focus { border-color: $focus_ring; }
+QPushButton { background-color: $surface_raised; color: $text; font-size: 12px;
+    border: 1px solid $border; border-radius: $radius_sm; padding: 3px 12px; }
+QPushButton:hover { background-color: $surface_hover; border-color: $border_strong; }
+QPushButton:pressed { background-color: $surface_panel; }
+QPushButton:focus { border-color: $focus_ring; }
+QPushButton:disabled { background-color: $surface_panel; border-color: $border_subtle; color: $text_disabled; }
+QLineEdit, QComboBox { background-color: $surface_raised; color: $text; font-size: 12px;
+    border: 1px solid $border_strong; border-radius: $radius_sm; padding: 3px 8px; }
+QLineEdit:focus, QComboBox:focus { border-color: $focus_ring; }
+QComboBox::drop-down { border: none; width: 18px; }
+QComboBox::down-arrow { image: url($chevron_url); width: 12px; height: 12px; }
+QComboBox QAbstractItemView { background-color: $surface_raised; color: $text;
+    selection-background-color: $accent_subtle; selection-color: $accent_text; }
+QToolButton#pane { background: transparent; border: 1px solid transparent; border-radius: $radius_md;
+    color: $text; font-size: 11px; padding: 4px 8px; }
+QToolButton#pane:hover { background-color: $surface_hover; }
+QToolButton#pane:checked { background-color: $surface_active; }
+QToolButton#pane:focus { border-color: $focus_ring; }
+QFrame#rule { background-color: $border_subtle; border: none; }
+"""
+_HELP = "QLabel { color: $text_tertiary; font-size: 11px; background: transparent; }"
+
+
+def _text(key: str, default: str = "") -> str:
+    return str(QSettings().value(key, default, type=str) or default)
+
+
+class SettingsWindow(QWidget):
+    engine_changed = Signal(str)
+    _answered = Signal(object)  # a callable, to run in the window's own thread
+
+    def __init__(self, core: Any = None, updater: Any = None, parent=None) -> None:
+        super().__init__(parent, Qt.WindowType.Window)
+        self.setObjectName("settings")
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
+        self.core = core
+        self.updater = updater or updates.shared()
+        self._busy: set[str] = set()  # downloads under way, by model
+        self._portal_try = 0
+        self._answered.connect(self._run)
+        theme.style(self, _WINDOW)
+
+        column = QVBoxLayout(self)
+        column.setContentsMargins(0, 8, 0, 16)
+        column.setSpacing(0)
+        bar = QHBoxLayout()
+        bar.setContentsMargins(16, 0, 16, 8)
+        bar.setSpacing(4)
+        self._group = QButtonGroup(self)
+        self.pane_buttons: list[QToolButton] = []
+        for number, (name, icon_name) in enumerate(PANES, start=1):
+            button = QToolButton()
+            button.setObjectName("pane")
+            button.setText(name)
+            button.setCheckable(True)
+            button.setIconSize(QSize(26, 26))
+            button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
+            set_icon(button, icon_name, checked="accent")
+            button.setMinimumWidth(72)
+            self._group.addButton(button)
+            button.toggled.connect(partial(self._pane_toggled, name))
+            QShortcut(QKeySequence(f"Ctrl+{number}"), self, button.click)
+            bar.addWidget(button)
+            self.pane_buttons.append(button)
+        bar.addStretch(1)
+        column.addLayout(bar)
+        column.addWidget(self._rule())
+        column.addSpacing(16)
+
+        self.panes: dict[str, QWidget] = {}
+        for name, build in (
+            ("General", self._build_general),
+            ("Transcription", self._build_transcription),
+            ("Accounts", self._build_accounts),
+        ):
+            pane = QWidget()
+            rows = QVBoxLayout(pane)
+            rows.setContentsMargins(16, 0, 16, 0)
+            rows.setSpacing(10)
+            build(rows)
+            pane.hide()
+            column.addWidget(pane)
+            self.panes[name] = pane
+        QShortcut(QKeySequence(QKeySequence.StandardKey.Close), self, self.close)
+        self._refresh()
+
+    # The window
+
+    def open_pane(self, name: str | None = None) -> None:
+        """Show Settings on `name`, or on the pane it was left on."""
+        name = name or _text(PANE_KEY, PANES[0][0])
+        names = [pane for pane, _icon in PANES]
+        button = self.pane_buttons[names.index(name) if name in names else 0]
+        if not self.isVisible():
+            self._refresh()
+        if button.isChecked():
+            self._show_pane(button.text())
+        else:
+            button.setChecked(True)
+        self.show()
+        self._fit()
+        self.raise_()
+        self.activateWindow()
+        self.setFocus()  # no pane or field is lit until the person tabs to one
+
+    def _pane_toggled(self, name: str, on: bool) -> None:
+        if on:
+            self._show_pane(name)
+
+    def _show_pane(self, name: str) -> None:
+        for other, pane in self.panes.items():
+            pane.setVisible(other == name)
+        self.setWindowTitle(name if labels.on_mac() else f"Settings – {name}")
+        QSettings().setValue(PANE_KEY, name)
+        self._fit()
+
+    def _fit(self) -> None:
+        """As tall as the pane on show; nothing scrolls."""
+        for child in self.findChildren(QWidget):
+            child.ensurePolished()
+        self.layout().activate()
+        self.setFixedSize(WIDTH, self.layout().totalHeightForWidth(WIDTH))
+
+    def _refresh(self) -> None:
+        """What can change while the window is closed."""
+        self._show_updates()
+        self._check_orukeet()
+        self._check_whisper()
+
+    # The grid
+
+    @staticmethod
+    def _rule() -> QFrame:
+        rule = QFrame()
+        rule.setObjectName("rule")
+        rule.setFixedHeight(1)
+        return rule
+
+    def _group_rule(self, rows: QVBoxLayout) -> None:
+        rows.addSpacing(6)
+        rows.addWidget(self._rule())
+        rows.addSpacing(6)
+
+    @staticmethod
+    def _row(rows: QVBoxLayout, text: str, *field) -> None:
+        """A label, and beside it the field's lines: widgets, or tuples of
+        widgets that share a line."""
+        row = QHBoxLayout()
+        row.setSpacing(12)
+        label = QLabel(text)
+        label.setFixedWidth(LABEL_WIDTH)
+        label.setMinimumHeight(ROW_HEIGHT)
+        label.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        row.addWidget(label, 0, Qt.AlignmentFlag.AlignTop)
+        lines = QVBoxLayout()
+        lines.setSpacing(4)
+        for line in field:
+            box = QHBoxLayout()
+            box.setSpacing(8)
+            widgets = line if isinstance(line, tuple) else (line,)
+            for widget in widgets:
+                wide = isinstance(widget, (QLabel, QLineEdit))
+                if not isinstance(widget, QLabel):
+                    widget.setMinimumHeight(ROW_HEIGHT)
+                    # A Mac's own controls otherwise shift by their margins and
+                    # leave the line the fields share.
+                    widget.setAttribute(Qt.WidgetAttribute.WA_LayoutUsesWidgetRect)
+                    if not widget.accessibleName() and not hasattr(widget, "click"):
+                        widget.setAccessibleName(text)
+                box.addWidget(widget, 1 if wide else 0)
+            if not any(isinstance(w, (QLabel, QLineEdit)) for w in widgets):
+                box.addStretch(1)
+            lines.addLayout(box)
+        row.addLayout(lines, 1)
+        rows.addLayout(row)
+
+    @staticmethod
+    def _help(text: str = "") -> QLabel:
+        label = QLabel(text)
+        label.setTextFormat(Qt.TextFormat.PlainText)
+        label.setWordWrap(True)
+        theme.style(label, _HELP)
+        return label
+
+    def _say(self, label: QLabel, text: str) -> None:
+        text = text.strip()
+        short = text if len(text) <= MAX_STATUS else text[:MAX_STATUS].rstrip() + "…"
+        label.setText(short)
+        label.setToolTip(text if short != text else "")
+        label.setVisible(bool(text))
+        if self.isVisible():
+            self._fit()
+
+    # Answers from other threads
+
+    def _run(self, action: Callable[[], None]) -> None:
+        action()
+
+    def _answer(self, action: Callable[[], None]) -> None:
+        """Run `action` in the window's thread, unless the window is gone."""
+        try:
+            if shiboken6.isValid(self):
+                self._answered.emit(action)
+        except RuntimeError:
+            pass  # it went between the check and the call
+
+    def _ask(self, method: str, params: Any, then: Callable[[Any, str], None]) -> None:
+        """Ask the core; `then(result, error)` runs in the window's thread."""
+
+        def done(future) -> None:
+            try:
+                result, error = future.result(), ""
+            except Exception as err:
+                result, error = None, str(err) or type(err).__name__
+            self._answer(lambda: then(result, error))
+
+        self.core.call(method, params).add_done_callback(done)
+
+    # General
+
+    def _build_general(self, rows: QVBoxLayout) -> None:
+        self.auto_update = QCheckBox("Check for updates automatically")
+        self.auto_update.clicked.connect(self._set_updates)
+        self.update_help = self._help()
+        self._row(rows, "Updates", self.auto_update, self.update_help)
+
+    def _set_updates(self, on: bool) -> None:
+        self.updater.set_automatic(on)
+
+    def _show_updates(self) -> None:
+        on = self.updater.automatic()
+        self.auto_update.setEnabled(on is not None)
+        self.auto_update.setChecked(bool(on))
+        self._say(
+            self.update_help,
+            "This copy cannot update itself. Get new versions from the releases page."
+            if on is None
+            else "You are asked before a new version is installed.",
+        )
+
+    # Transcription
+
+    def _build_transcription(self, rows: QVBoxLayout) -> None:
+        self.engines: dict[str, QRadioButton] = {}
+        for key, name in ENGINES:
+            radio = QRadioButton(name)
+            radio.toggled.connect(partial(self._engine_toggled, key))
+            self.engines[key] = radio
+        self.set_engine(_text(ENGINE_KEY, "orukeet"))
+        self._row(
+            rows,
+            "Speech engine",
+            *self.engines.values(),
+            self._help("Both work on this computer; the sound never leaves it."),
+        )
+        self._group_rule(rows)
+
+        self.orukeet_button = QPushButton()
+        self.orukeet_button.clicked.connect(self._install_orukeet)
+        self.orukeet_status = self._help()
+        self._row(rows, "Orukeet model", self.orukeet_button, self.orukeet_status)
+
+        self.whisper_model = QComboBox()
+        self.whisper_model.addItems(WHISPER_MODELS)
+        self.whisper_model.setCurrentText(_text(MODEL_KEY, "tiny"))
+        self.whisper_model.setMinimumWidth(128)
+        self.whisper_model.currentTextChanged.connect(self._model_chosen)
+        self.whisper_button = QPushButton(labels.label("Download"))
+        self.whisper_button.setAccessibleName("Download the Whisper model")
+        self.whisper_button.clicked.connect(self._download_whisper)
+        self.whisper_status = self._help()
+        self._row(
+            rows,
+            "Whisper model",
+            (self.whisper_model, self.whisper_button),
+            self.whisper_status,
+        )
+        self._group_rule(rows)
+
+        self.max_words = QSpinBox()
+        self.max_words.setRange(2, 20)
+        self.max_words.setFixedWidth(128)
+        self.max_words.setAlignment(Qt.AlignmentFlag.AlignRight)
+        self.max_words.setValue(
+            int(QSettings().value(WORDS_KEY, DEFAULT_MAX_CAPTION_WORDS, type=int))
+        )
+        self.max_words.valueChanged.connect(
+            lambda value: QSettings().setValue(WORDS_KEY, int(value))
+        )
+        self._row(
+            rows,
+            "Words per caption, at most",
+            self.max_words,
+            self._help("Used the next time you transcribe."),
+        )
+
+    def set_engine(self, key: str) -> None:
+        self.engines.get(key, self.engines["orukeet"]).setChecked(True)
+
+    def _engine_toggled(self, key: str, on: bool) -> None:
+        if on:
+            QSettings().setValue(ENGINE_KEY, key)
+            self.engine_changed.emit(key)
+
+    def _check_orukeet(self) -> None:
+        if "orukeet" in self._busy:
+            return
+        self._show_orukeet("Checking the model…", can_act=False)
+        if self.core is None:
+            self._show_orukeet("The transcription core is unavailable.", can_act=False)
+            return
+
+        def then(installed, error: str) -> None:
+            if "orukeet" in self._busy:
+                return
+            if error:
+                self._show_orukeet(f"The model could not be checked: {error}")
+            elif installed:
+                self._show_orukeet("The model is ready.", ready=True)
+            else:
+                self._show_orukeet("The model is not downloaded yet.")
+
+        self._ask("checkOrukeetInstalled", {}, then)
+
+    def _show_orukeet(self, text: str, *, ready=False, can_act=True) -> None:
+        self.orukeet_button.setText(
+            labels.label("Verify files" if ready else "Download")
+        )
+        self.orukeet_button.setAccessibleName(
+            "Verify the Orukeet model" if ready else "Download the Orukeet model"
+        )
+        self.orukeet_button.setEnabled(can_act)
+        self._say(self.orukeet_status, text)
+
+    def _install_orukeet(self) -> None:
+        self._busy.add("orukeet")
+        self._show_orukeet("Downloading and verifying the model…", can_act=False)
+
+        def then(_result, error: str) -> None:
+            self._busy.discard("orukeet")
+            if error:
+                self._show_orukeet(f"The model was not downloaded: {error}")
+            else:
+                self._show_orukeet("The model is ready.", ready=True)
+
+        self._ask("installOrukeet", {}, then)
+
+    def _model_chosen(self, model: str) -> None:
+        QSettings().setValue(MODEL_KEY, model)
+        self._check_whisper()
+
+    def _check_whisper(self) -> None:
+        model = self.whisper_model.currentText()
+        if model in self._busy:
+            self._show_whisper(model, f"Downloading {model}…", can_download=False)
+            return
+        self._show_whisper(model, f"Checking {model}…", can_download=False)
+        if self.core is None:
+            self._show_whisper(
+                model, "The transcription core is unavailable.", can_download=False
+            )
+            return
+
+        def then(installed, error: str) -> None:
+            if model in self._busy:
+                return
+            if error:
+                self._show_whisper(model, f"{model} could not be checked: {error}")
+            elif installed:
+                self._show_whisper(model, f"{model} is ready.", can_download=False)
+            else:
+                self._show_whisper(model, f"{model} is not downloaded yet.")
+
+        self._ask("checkWhisperModel", model, then)
+
+    def _show_whisper(self, model: str, text: str, *, can_download=True) -> None:
+        """Say how `model` is, unless another is chosen by now."""
+        if model != self.whisper_model.currentText():
+            return
+        self.whisper_button.setEnabled(can_download)
+        self._say(self.whisper_status, text)
+
+    def _download_whisper(self) -> None:
+        model = self.whisper_model.currentText()
+        self._busy.add(model)
+        self._show_whisper(model, f"Downloading {model}…", can_download=False)
+
+        def then(_result, error: str) -> None:
+            self._busy.discard(model)
+            if error:
+                self._show_whisper(model, f"{model} was not downloaded: {error}")
+            else:
+                self._show_whisper(model, f"{model} is ready.", can_download=False)
+
+        self._ask("downloadWhisperModel", {"model": model}, then)
+
+    # Accounts
+
+    def _build_accounts(self, rows: QVBoxLayout) -> None:
+        self.portal_url = QLineEdit(_text(URL_KEY))
+        self.portal_url.setPlaceholderText("https://review.example.com")
+        self.portal_token = QLineEdit(_text(TOKEN_KEY))
+        self.portal_token.setEchoMode(QLineEdit.EchoMode.Password)
+        self.portal_button = QPushButton(labels.label("Test connection"))
+        self.portal_button.clicked.connect(self._test_portal)
+        self.portal_status = self._help()
+        self.portal_url.textChanged.connect(self._portal_edited)
+        self.portal_token.textChanged.connect(self._portal_edited)
+        self._row(
+            rows,
+            "Review portal",
+            self.portal_url,
+            self._help("Where clients watch a video and correct its captions."),
+        )
+        self._row(rows, "Admin token", self.portal_token)
+        self._row(rows, "", self.portal_button, self.portal_status)
+        self._portal_edited()
+
+    def _portal_edited(self) -> None:
+        url, token = self.portal_url.text().strip(), self.portal_token.text().strip()
+        for key, value in ((URL_KEY, url), (TOKEN_KEY, token)):
+            if _text(key) != value:
+                QSettings().setValue(key, value)
+        self._portal_try += 1  # an answer about the old values is late
+        self.portal_button.setEnabled(bool(url and token))
+        self._say(self.portal_status, "")
+
+    def _test_portal(self) -> None:
+        self._portal_try += 1
+        this_try = self._portal_try
+        url, token = self.portal_url.text().strip(), self.portal_token.text().strip()
+        self.portal_button.setEnabled(False)
+        self._say(self.portal_status, "Connecting…")
+
+        def show(text: str) -> None:
+            if this_try == self._portal_try:
+                self.portal_button.setEnabled(True)
+                self._say(self.portal_status, text)
+
+        def work() -> None:
+            try:
+                series = Portal(url, token, timeout=10).series()
+                text = f"Connected. Series on the portal: {len(series)}."
+            except (PortalError, OSError, ValueError) as err:
+                text = f"Could not connect: {err}"
+            self._answer(lambda: show(text))
+
+        threading.Thread(target=work, daemon=True).start()

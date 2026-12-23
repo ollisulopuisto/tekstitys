@@ -12,6 +12,11 @@ and this project adheres to [Calendar Versioning](https://calver.org/) (`vYY.MM.
   the window and go by themselves; an error stays until you close it, and a long
   one can be copied whole. Where something is missing, the message has the button
   for it: Open Video… or Transcribe.
+- Settings (⌘,) is one window with three panes: General, Transcription and
+  Accounts. It stays open beside your work, and every change holds at once.
+- The review portal's address and token are set in Settings, Accounts, where you
+  can also test the connection. Publishing no longer asks for them.
+- Automatic update checks can be turned off in Settings, General.
 - Errors say what did not happen, for example "The video was not rendered", and
   then why.
 

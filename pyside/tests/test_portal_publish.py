@@ -192,3 +192,37 @@ def test_import_from_portal_needs_a_publish_first(qtbot, tmp_path):
     window._on_import_from_portal()
     assert "Publish this video" in window.toast.text()
     window.close()
+
+
+def test_the_publish_dialog_uses_the_portal_from_settings(
+    qtbot, tmp_path, fake_portal, monkeypatch
+):
+    from PySide6.QtCore import QSettings
+    from PySide6.QtWidgets import QLineEdit
+
+    from app.models.project import VideoMetadata
+    from app.views.portal_dialog import TOKEN_KEY, URL_KEY, PublishDialog
+
+    QSettings().setValue(URL_KEY, fake_portal.url)
+    QSettings().setValue(TOKEN_KEY, TOKEN)
+    window = MainWindow()
+    qtbot.addWidget(window)
+    video = tmp_path / "talk.mp4"
+    video.write_bytes(b"video")
+    window.project.video = VideoMetadata(path=str(video), duration_sec=2.0)
+
+    def fill_in(dialog):
+        assert "Connected" in dialog.status.text()
+        # The address and the token are Settings' business, not this dialog's.
+        shown = [field.text() for field in dialog.findChildren(QLineEdit)]
+        assert TOKEN not in shown and fake_portal.url not in shown
+        dialog.series.setEditText("Podi")
+        dialog.video.setText(str(video))
+        dialog._accept()
+        return dialog.result()
+
+    monkeypatch.setattr(PublishDialog, "exec", fill_in)
+    window._on_publish_to_portal()
+    qtbot.waitUntil(lambda: "Published" in window.status.currentMessage(), timeout=5000)
+    assert fake_portal.published[0]["series"] == "Podi"
+    window.close()
