@@ -4,7 +4,9 @@ import subprocess
 import threading
 from pathlib import Path
 
+import network_guard
 import pytest
+from no_skips import fail_if_skipped
 from pool_guard import clean_up
 from PySide6.QtCore import QCoreApplication, QSettings
 from PySide6.QtWidgets import QMessageBox
@@ -13,6 +15,20 @@ from app.services import whatsnew
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SAMPLE_VIDEO = REPO_ROOT / "rust" / "bin" / "test_input.mp4"
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_makereport(item, call):
+    report = yield
+    fail_if_skipped(report)
+    return report
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_make_collect_report(collector):
+    report = yield
+    fail_if_skipped(report)
+    return report
 
 
 @pytest.fixture(autouse=True)
@@ -36,7 +52,18 @@ def isolated_settings(qapp, tmp_path_factory):
 
 
 @pytest.fixture(autouse=True)
-def no_leaked_thread_pool_jobs():
+def no_network(monkeypatch):
+    """Fail a test that reaches past this machine (see network_guard.py).
+
+    The thread fixture below ends before this one, so what a background thread
+    tries is counted too."""
+    tried = network_guard.block(monkeypatch)
+    yield tried
+    assert not tried, f"the test used the network: {sorted(set(tried))}"
+
+
+@pytest.fixture(autouse=True)
+def no_leaked_thread_pool_jobs(no_network):
     """Let every background job finish before the next test begins.
 
     Windows queue work on the shared thread pool (proofreading, thumbnails).

@@ -72,6 +72,13 @@ def test_deliberately_split_edge_is_not_flagged(monkeypatch):
     assert p.check_snapshot((p.Cue("pa", True),), "errors") == ((),)
 
 
+def test_a_word_left_open_by_a_hyphen_is_not_flagged_but_the_rest_is(monkeypatch):
+    # "kaup-" goes on in the next caption; "tama" before it is a plain mistake.
+    monkeypatch.setattr(p, "_check", lambda *args: (finding(0, 4), finding(5, 9)))
+    rows = p.check_snapshot((p.Cue("tama kaup-"),), "errors")
+    assert [(i.start, i.end) for i in rows[0]] == [(0, 4)]
+
+
 def test_missing_frozen_library_is_an_error(monkeypatch, tmp_path):
     monkeypatch.setattr(p.sys, "frozen", True, raising=False)
     monkeypatch.setattr(p.sys, "_MEIPASS", str(tmp_path), raising=False)

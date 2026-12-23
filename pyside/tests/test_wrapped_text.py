@@ -77,3 +77,11 @@ def test_underlines_are_plain_numbers(qtbot):
         assert isinstance(x1, float) and isinstance(x2, float)
         assert x2 > x1
         assert isinstance(baseline, float)
+
+
+def test_a_word_is_underlined_on_its_own_line_only(qtbot):
+    wrapped = WrappedText("aaaa bbbb cccc dddd", QFont(), 60)
+    assert len(wrapped.lines) > 1
+    last = wrapped.lines[-1]
+    marks = wrapped.underlines(last.textStart(), last.textStart() + 4)
+    assert [baseline for _, _, baseline in marks] == [last.y() + last.ascent()]

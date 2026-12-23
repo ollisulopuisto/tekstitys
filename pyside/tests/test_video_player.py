@@ -149,9 +149,9 @@ def test_mark_buttons_ask_for_the_trim_and_leave_focus_alone(qtbot):
     player.mark_out_btn.click()
 
     assert asked == ["in", "out"]
-    for btn in (player.mark_in_btn, player.mark_out_btn):
+    for btn, key in ((player.mark_in_btn, "(I)"), (player.mark_out_btn, "(O)")):
         assert btn.focusPolicy() == Qt.FocusPolicy.NoFocus
-        assert "(I)" in btn.toolTip() or "(O)" in btn.toolTip()
+        assert key in btn.toolTip()
 
 
 def test_loading_another_source_resets_frame_step_rate(qtbot, tmp_path):

@@ -475,31 +475,55 @@ def test_the_cached_paint_matches_a_fresh_one(qtbot):
     assert timeline.grab().toImage() == cached
 
 
-def test_paint_static_bisect_culling(qapp):
-    """Verify O(log N) bisect cue culling in _paint_static renders accurately."""
-    from PySide6.QtGui import QImage, QPainter
+def test_painting_a_part_gives_the_same_picture_as_painting_it_all(qapp):
+    """Captions outside the repainted part are skipped (bisect); none that shows
+    in it may be, whichever part it is."""
     from PySide6.QtCore import QRect
+    from PySide6.QtGui import QImage, QPainter
 
     widget = VisualTimelineWidget()
     widget.resize(1200, 100)
     widget.set_duration(60000)
 
-    # Empty segments
-    widget.set_segments([])
-    img = QImage(1200, 100, QImage.Format.Format_ARGB32)
-    p = QPainter(img)
-    widget._paint_static(p, QRect(100, 0, 200, 100))
-    p.end()
+    def paint(part: QRect) -> QImage:
+        image = QImage(1200, 100, QImage.Format.Format_ARGB32)
+        image.fill(0)
+        painter = QPainter(image)
+        painter.setClipRect(part)
+        widget._paint_static(painter, part)
+        painter.end()
+        return image.copy(part)
 
-    # Many segments
     segments = [
         CaptionSegment(start_ms=i * 500, end_ms=i * 500 + 400, text=f"Seg {i}")
         for i in range(100)
     ]
-    widget.set_segments(segments)
-    p = QPainter(img)
-    widget._paint_static(p, QRect(500, 0, 300, 100))
-    p.end()
+    for shown in ([], segments):
+        widget.set_segments(shown)
+        whole = paint(QRect(0, 0, 1200, 100))
+        for left in range(0, 1200, 150):
+            part = QRect(left, 0, 150, 100)
+            assert paint(part) == whole.copy(part), (len(shown), left)
+    assert whole != paint(QRect(0, 0, 0, 0))
+
+
+def test_the_ruler_marks_every_step_to_the_end(qapp):
+    """The last second has its mark too."""
+    from PySide6.QtCore import QRect
+    from PySide6.QtGui import QImage, QPainter
+
+    widget = VisualTimelineWidget()
+    widget.resize(1200, 100)
+    widget.set_duration(50_000)
+    step = widget._tick_step_sec()
+    image = QImage(1200, 100, QImage.Format.Format_ARGB32)
+    painter = QPainter(image)
+    widget._paint_static(painter, QRect(0, 0, 1200, 100))
+    painter.end()
+    ground = image.pixel(int(widget._ms_to_x(500)) + 3, 17)
+    for second in range(0, 51, step):
+        x = min(int(widget._ms_to_x(second * 1000)), 1199)
+        assert image.pixel(x, 17) != ground, second
 
 
 def test_drag_retime_refreshes_segment_flags(qapp):

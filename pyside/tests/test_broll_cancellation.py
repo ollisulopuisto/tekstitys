@@ -58,6 +58,14 @@ def test_process_cancellation_terminates_child_and_bounds_diagnostics():
     assert len(result.stderr) <= 32 * 4096
 
 
+def test_a_failed_command_says_why():
+    result = control.run(
+        [sys.executable, "-c", "import sys; sys.exit('no such filter')"]
+    )
+    assert result.returncode == 1
+    assert "no such filter" in result.stderr
+
+
 def test_download_cancel_removes_partial_not_completed_asset(tmp_path, monkeypatch):
     from app.services.broll import download
     from app.services.broll.assets import Asset

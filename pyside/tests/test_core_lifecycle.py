@@ -14,6 +14,12 @@ for line in sys.stdin:
     req = json.loads(line)
     if req["method"] == "hang":
         continue
+    if req["method"] == "say":  # the lines to print, as they are
+        sys.stdout.write("\\n".join(req["params"]).replace("ID", req["id"]) + "\\n")
+        sys.stdout.flush()
+        continue
+    if req["method"] == "die":
+        sys.exit("out of memory")
     sys.stderr.write(("ffmpeg chatter " * 64 + "\\n") * {chatter_lines})
     sys.stderr.flush()
     sys.stdout.write(json.dumps({{"id": req["id"], "result": req["params"]}}) + "\\n")
@@ -65,6 +71,50 @@ def test_a_call_after_close_fails_at_once(qapp, fake_core):
     client.close()
     with pytest.raises((RuntimeError, OSError, ValueError)):
         client.call("echo", 1).result(timeout=1.0)
+
+
+def test_an_error_reply_fails_only_its_own_call(qapp, fake_core):
+    client = fake_core(chatter_lines=0)
+    try:
+        failed = client.call("say", ['{"id": "ID", "error": "no such file"}'])
+        with pytest.raises(RuntimeError, match="no such file"):
+            failed.result(timeout=5.0)
+        assert client.call("echo", 1).result(timeout=5.0) == 1
+    finally:
+        client.close()
+
+
+def test_progress_and_log_reach_the_window_and_noise_is_skipped(qtbot, fake_core):
+    client = fake_core(chatter_lines=0)
+    seen, logged = [], []
+    client.progress.connect(lambda i, status, part: seen.append((i, status, part)))
+    client.log.connect(lambda i, message: logged.append(message))
+    try:
+        lines = [
+            "not json",
+            '{"event": "progress", "id": "ID", "status": "Burning", "progress": 0.5}',
+            '{"event": "progress", "id": "ID", "status": "Odd", "progress": "x"}',
+            '{"event": "log", "id": "ID", "message": "hello"}',
+            '{"id": "ID", "result": "done"}',
+        ]
+        assert client.call("say", lines, "r1").result(timeout=5.0) == "done"
+        qtbot.waitUntil(lambda: len(seen) == 2 and logged == ["hello"])
+        assert seen == [("r1", "Burning", 0.5), ("r1", "Odd", 0.0)]
+    finally:
+        client.close()
+
+
+def test_a_core_that_dies_fails_its_calls_and_says_why(qtbot, fake_core, caplog):
+    client = fake_core(chatter_lines=0)
+    waiting = client.call("hang", None)
+    try:
+        with qtbot.waitSignal(client.core_exited, timeout=5000):
+            client.call("die", None)
+        with pytest.raises(RuntimeError, match="exited"):
+            waiting.result(timeout=5.0)
+        assert "out of memory" in caplog.text
+    finally:
+        client.close()
 
 
 def test_a_large_reply_arrives_whole(qapp, fake_core):
