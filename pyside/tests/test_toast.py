@@ -97,11 +97,55 @@ def test_an_error_stays_until_it_is_closed(host):
     assert not toast.isVisible()
 
 
-def test_a_message_after_an_error_goes_by_itself_again(host):
+def test_a_message_shows_over_an_error_and_the_error_comes_back(host, qtbot):
     toast = Toast(host)
     toast.say_error("Could not save.")
-    toast.say("Saved.")
-    assert not toast.is_error() and toast.timer.isActive()
+    toast.say("Open a video first.", duration_ms=50)
+    assert toast.text() == "Open a video first." and not toast.is_error()
+    qtbot.waitUntil(lambda: toast.is_error())
+    assert toast.isVisible() and toast.text() == "Could not save."
+    assert not toast.timer.isActive()
+
+
+@pytest.mark.parametrize(
+    "sequence",
+    [
+        ["E1", "E2"],
+        ["E1", "m1", "E2"],
+        ["m1", "E1", "m2", "m3", "E2", "E3"],
+        ["E1", "E2", "m1", "E3", "m2"],
+    ],
+)
+def test_no_error_is_lost_whatever_comes_after_it(host, sequence):
+    """Every error is shown until the person closes it, in the order they came."""
+    toast = Toast(host)
+    for text in sequence:
+        (toast.say_error if text.startswith("E") else toast.say)(text)
+    closed = []
+    while toast.isVisible():
+        if toast.is_error():
+            closed.append(toast.text())
+        toast.close_button.click()
+    assert closed == [text for text in sequence if text.startswith("E")]
+
+
+def test_an_error_keeps_its_own_action(host, qapp):
+    whole = "ffmpeg:" + " invalid data" * 300
+    toast = Toast(host)
+    toast.say_error(whole)
+    toast.say("Open a video first.", action=("Open video…", lambda: None))
+    toast.action_button.click()
+    assert toast.is_error()
+    toast.action_button.click()
+    assert qapp.clipboard().text() == whole and not toast.isVisible()
+
+
+def test_the_same_error_twice_is_closed_once(host):
+    toast = Toast(host)
+    toast.say_error("Could not save.")
+    toast.say_error("Could not save.")
+    toast.close_button.click()
+    assert not toast.isVisible()
 
 
 def test_the_action_runs_once_and_closes_the_toast(host):
