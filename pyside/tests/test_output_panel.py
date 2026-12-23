@@ -1,6 +1,9 @@
 """The strip holds actions only; every render setting lives behind Output."""
 
-from PySide6.QtCore import QSettings
+import pytest
+from PySide6.QtCore import QSettings, Qt
+from PySide6.QtGui import QPixmap
+from PySide6.QtWidgets import QAbstractButton, QComboBox
 
 from app.views.main_window import BUMPERS, MainWindow
 
@@ -79,3 +82,78 @@ def test_video_menu_opens_the_output_panel(qtbot):
     assert not window.output_panel.isVisible()
     action.trigger()
     assert window.output_panel.isVisible()
+
+
+def _change_bumpers(window):
+    QSettings().setValue(BUMPERS["outro"], "/tmp/outro.mov")
+    window._update_bumpers_button()
+
+
+# How to change each control in the panel, and what the tile then says.
+CHANGES = {
+    "format_combo": (lambda w: _pick(w.format_combo, "1:1"), "1:1"),
+    "proof_combo": (lambda w: _pick(w.proof_combo, 540), "+540p"),
+    "crop_combo": (lambda w: _pick(w.crop_combo, "end"), "Crop from end"),
+    "bumpers_btn": (_change_bumpers, "+ outro"),
+    "bug_btn": (lambda w: w.set_bug_path("/tmp/logo.png"), "logo"),
+}
+
+
+def _pick(combo, value):
+    combo.setCurrentIndex(combo.findData(value))
+
+
+def _wide_video(window):
+    frame = QPixmap(1920, 1080)
+    frame.fill(Qt.GlobalColor.black)
+    window.player.canvas.set_fallback_pixmap(frame)
+    window._on_video_size_changed(1920, 1080)
+
+
+def test_every_control_in_the_panel_is_covered_here(qtbot):
+    """A new render setting must be named on the tile too, so it needs a line in
+    CHANGES before this passes."""
+    window = MainWindow()
+    qtbot.addWidget(window)
+    names = {
+        name
+        for name, value in vars(window).items()
+        if isinstance(value, (QComboBox, QAbstractButton))
+        and value.parentWidget() is window.output_panel
+    }
+    assert names == set(CHANGES)
+
+
+@pytest.mark.parametrize("control", CHANGES)
+def test_a_changed_setting_is_on_the_tile_and_in_its_tooltip(qtbot, control):
+    window = MainWindow()
+    qtbot.addWidget(window)
+    _pick(window.format_combo, "9:16")
+    _wide_video(window)
+    change, says = CHANGES[control]
+    assert says not in window.output_btn.text()
+    change(window)
+    assert says in window.output_btn.text()
+    assert says in window.output_btn.toolTip()
+
+
+def test_the_crop_is_named_only_while_the_shapes_differ(qtbot):
+    window = MainWindow()
+    qtbot.addWidget(window)
+    _wide_video(window)
+    _pick(window.crop_combo, "end")
+    # The export has the video's own shape: nothing is cropped.
+    assert "Crop" not in window.output_btn.toolTip()
+    _pick(window.format_combo, "9:16")
+    assert "Crop from end" in window.output_btn.text()
+    # Fitting the whole frame is the default: in the tooltip, not on the tile.
+    _pick(window.crop_combo, "fit")
+    assert "black bars" in window.output_btn.toolTip()
+    assert "black bars" not in window.output_btn.text()
+    # Another video, of the export's own shape, ends the offer.
+    _pick(window.crop_combo, "end")
+    tall = QPixmap(1080, 1920)
+    tall.fill(Qt.GlobalColor.black)
+    window.player.canvas.set_fallback_pixmap(tall)
+    window._on_video_size_changed(1080, 1920)
+    assert "Crop" not in window.output_btn.text()
