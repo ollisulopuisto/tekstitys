@@ -107,25 +107,10 @@ def test_core_call_holds_assertion_for_call_lifetime(monkeypatch):
 
     monkeypatch.setattr(CoreClient, "_start_process", lambda self: None)
     pi = FakeProcessInfo()
-    guard = AppNapGuard(process_info=pi)
-    client = CoreClient.__new__(CoreClient)
-    # Minimal init without QObject machinery or a real core.
-    from PySide6.QtCore import QObject
-
-    QObject.__init__(client)
-    client.binary_path = "/nonexistent"
-    client._nap_guard = guard
+    client = CoreClient(
+        binary_path="/nonexistent", nap_guard=AppNapGuard(process_info=pi)
+    )
     client.proc = _FakeProc()
-    client._pending = {}
-    import threading
-    from collections import deque
-
-    client._lock = threading.Lock()
-    client._write_lock = threading.Lock()
-    client._reader_thread = None
-    client._stderr_thread = None
-    client._stderr_tail = deque(maxlen=20)
-    client._running = False
 
     fut = client.call("transcribe", {}, request_id="t1")
     assert pi.begun and pi.begun[0][1] == "core:transcribe"
