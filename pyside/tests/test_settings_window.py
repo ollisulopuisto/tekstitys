@@ -105,6 +105,7 @@ def test_settings_reopens_on_the_last_pane(make):
 def test_keys_choose_a_pane(make, qtbot):
     window = make()
     window.open_pane("General")
+    qtbot.waitUntil(window.isActiveWindow)
     qtbot.keyClick(window, Qt.Key.Key_3, Qt.KeyboardModifier.ControlModifier)
     assert window.windowTitle().endswith("Accounts")
     window.pane_buttons[2].setFocus()
@@ -313,3 +314,37 @@ def test_settings_closes_with_the_app(main):
     main.open_settings()
     main.close()
     assert not main.settings_window.isVisible()
+
+
+def test_close_window_closes_the_window_in_front(main, monkeypatch):
+    """On a Mac the menu's Close Window is the main window's own command."""
+    main.open_settings()
+    monkeypatch.setattr(main.settings_window, "isActiveWindow", lambda: True)
+    _menu_item(main, "close_window").trigger()
+    assert main.isVisible() and not main.settings_window.isVisible()
+
+
+HALF_TYPED = ["h", "review.example.com", "https://", "ftp://x.example"]
+
+
+@pytest.mark.parametrize("url", HALF_TYPED)
+def test_a_half_typed_portal_address_is_explained_wherever_it_is_used(
+    main, qtbot, tmp_path, url
+):
+    """The address is kept as it is typed, so every use meets unfinished ones."""
+    from app.models.project import VideoMetadata
+
+    main.open_settings("Accounts")
+    main.settings_window.portal_url.setText(url)
+    main.settings_window.portal_token.setText("secret")
+    main.settings_window.portal_button.click()
+    qtbot.waitUntil(
+        lambda: "http or https" in main.settings_window.portal_status.text()
+    )
+    main.project.video = VideoMetadata(path=str(tmp_path / "a.mp4"))
+    QSettings().setValue(main._portal_key(), 1)
+    for use in (main._on_publish_to_portal, main._on_import_from_portal):
+        main.toast.hide()
+        use()
+        assert main.toast.isVisible() and "http or https" in main.toast.text()
+        assert main.toast.action_button.isVisible()
