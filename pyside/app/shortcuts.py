@@ -140,10 +140,10 @@ COMMANDS: dict[str, Command] = {
             "Keep lone words and trailing conjunctions from ending a caption.",
         ),
         Command(
-            "transcription_settings",
-            "Transcription settings…",
+            "settings",
+            "Settings…",
             _STD.Preferences,
-            "Choose the speech model and language.",
+            "Choose the speech model, the review portal and updates.",
         ),
         Command("minimize", "Minimize", "Ctrl+M", "Send this window to the Dock."),
         Command(

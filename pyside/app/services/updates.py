@@ -82,6 +82,19 @@ class Updater:
         if self._controller is not None:
             self._controller.checkForUpdates_(None)
 
+    def automatic(self) -> bool | None:
+        """Whether Sparkle checks on its own; None where this copy has no Sparkle."""
+        self.start()
+        if self._controller is None:
+            return None
+        return bool(self._controller.updater().automaticallyChecksForUpdates())
+
+    def set_automatic(self, on: bool) -> None:
+        """Sparkle keeps the choice itself."""
+        self.start()
+        if self._controller is not None:
+            self._controller.updater().setAutomaticallyChecksForUpdates_(on)
+
 
 def smoke(
     bundle: Path | None = None, loader: Callable[[Path], Any] = _load_sparkle

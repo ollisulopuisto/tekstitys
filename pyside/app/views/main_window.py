@@ -80,7 +80,7 @@ from app import labels
 from app.shortcuts import COMMANDS, tooltip
 from app import theme
 from app.views.command_palette import CommandPalette, action_rows
-from app.views.settings_dialog import OrukeetSettingsDialog
+from app.views.settings_window import SettingsWindow
 from app.services import vision_frames
 from app.views.thumbnail_panel import ThumbnailPanel
 from app.views.tile_buttons import ROW_HEIGHT, chip, dense_tile
@@ -578,6 +578,7 @@ class MainWindow(QMainWindow):
         right_col.setSpacing(4)
 
         # Caption Editor & Inspector Panel
+        self.settings_window: SettingsWindow | None = None
         self.caption_panel = CaptionPanelWidget(self)
         backend = str(QSettings().value("transcription/backend", "orukeet", type=str))
         index = self.caption_panel.combo_transcription_backend.findData(backend)
@@ -716,7 +717,7 @@ class MainWindow(QMainWindow):
         self.caption_panel.auto_place_requested.connect(self._on_auto_place_requested)
         self.caption_panel.transcribe_requested.connect(self._on_transcribe_requested)
         self.caption_panel.orukeet_settings_requested.connect(
-            self._on_orukeet_settings_requested
+            lambda: self.open_settings("Transcription")
         )
         self.caption_panel.add_cue_requested.connect(self._on_add_cue_requested)
         self.caption_panel.safe_platforms_changed.connect(
@@ -1693,21 +1694,39 @@ class MainWindow(QMainWindow):
         """Where the portal id of this video's last publish is kept."""
         return self._video_key("portal/videos")
 
+    def _portal_or_say(self) -> Portal | None:
+        try:
+            portal = portal_from_settings()
+            why = "Set up the review portal first: its address and admin token."
+        except PortalError as err:  # an address left half-typed
+            portal, why = None, str(err)
+        if portal is None:
+            self.toast.say(
+                why,
+                action=("Portal settings…", lambda: self.open_settings("Accounts")),
+            )
+        return portal
+
     def _on_publish_to_portal(self) -> None:
         self.caption_panel.commit_active_editor()
         self.project.segments = list(self.caption_panel.segments)
         if not self.project.video_path:
             self._say_what_is_missing()
             return
+        portal = self._portal_or_say()
+        if portal is None:
+            return
         render = self._last_render
         video = render.get("proof") or render.get("video") or ""
         label = render.get("format", self._export_format())
         if render.get("proof"):
             label += " proof"
-        dialog = PublishDialog(video, label, Path(self.project.video_path).stem, self)
+        dialog = PublishDialog(
+            portal, video, label, Path(self.project.video_path).stem, self
+        )
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return
-        self.publish_to_portal(dialog.portal(), dialog.values())
+        self.publish_to_portal(portal, dialog.values())
 
     def publish_to_portal(self, portal: Portal, values: dict) -> None:
         """Upload in the background; the progress bar and status line follow it."""
@@ -1756,15 +1775,17 @@ class MainWindow(QMainWindow):
 
     def _on_import_from_portal(self) -> None:
         self.caption_panel.commit_active_editor()
-        portal = portal_from_settings()
         video_id = (
             QSettings().value(self._portal_key()) if self.project.video_path else None
         )
-        if portal is None or not video_id:
+        if not video_id:
             self.toast.say(
                 "Publish this video to the portal first; its reviewed captions "
                 "come back from there."
             )
+            return
+        portal = self._portal_or_say()
+        if portal is None:
             return
         self.status.showMessage("Fetching captions from the portal…")
 
@@ -1972,6 +1993,12 @@ class MainWindow(QMainWindow):
         file_menu.addSeparator()
         add(
             file_menu,
+            "settings",
+            lambda: self.open_settings(),
+            QAction.MenuRole.PreferencesRole,
+        )
+        add(
+            file_menu,
             "quit",
             self.close,
             QAction.MenuRole.QuitRole,
@@ -2021,18 +2048,11 @@ class MainWindow(QMainWindow):
         add(caption_menu, "fix_syllables", press(panel.btn_combine_syllables))
         add(caption_menu, "group_words", press(panel.btn_group_words))
         add(caption_menu, "fix_orphans", press(panel.btn_fix_orphans))
-        caption_menu.addSeparator()
-        add(
-            caption_menu,
-            "transcription_settings",
-            press(panel.btn_orukeet_settings),
-            QAction.MenuRole.PreferencesRole,
-        )
 
         window_menu = bar.addMenu("Window")
         add(window_menu, "minimize", self.showMinimized)
         add(window_menu, "zoom_window", self._toggle_zoom)
-        add(window_menu, "close_window", self.close)
+        add(window_menu, "close_window", self._close_front_window)
 
         help_menu = bar.addMenu("Help")
         # AboutRole moves this to the app menu (Tekstitys) on macOS, the
@@ -2293,12 +2313,29 @@ class MainWindow(QMainWindow):
 
         fut.add_done_callback(on_done)
 
-    def _on_orukeet_settings_requested(self) -> None:
-        dlg = OrukeetSettingsDialog(self.core, self)
-        dlg.exec()
+    def open_settings(self, pane: str | None = None) -> None:
+        """The one Settings window, on `pane` or where it was left."""
+        if self.settings_window is None:
+            self.settings_window = SettingsWindow(self.core, parent=self)
+            self.settings_window.engine_changed.connect(self._choose_backend)
+        self.settings_window.open_pane(pane)
+
+    def _choose_backend(self, backend: str) -> None:
+        combo = self.caption_panel.combo_transcription_backend
+        combo.setCurrentIndex(max(0, combo.findData(backend)))
+
+    def _close_front_window(self) -> None:
+        """Close window means the one in front: on a Mac the menu, and so its
+        key, is this window's also while Settings is in front."""
+        if self.settings_window is not None and self.settings_window.isActiveWindow():
+            self.settings_window.close()
+        else:
+            self.close()
 
     def _on_transcription_backend_changed(self, backend: str) -> None:
         QSettings().setValue("transcription/backend", backend)
+        if self.settings_window is not None:
+            self.settings_window.set_engine(backend)
         is_orukeet = backend == "orukeet"
         self.caption_panel.combo_transcription_style.setEnabled(is_orukeet)
         self.caption_panel.combo_transcription_style.setToolTip(
@@ -2737,6 +2774,8 @@ class MainWindow(QMainWindow):
         if not self._confirm_unsaved():
             event.ignore()
             return
+        if self.settings_window is not None:
+            self.settings_window.close()
         # Nothing of this window should fire after it is gone.
         self._cancel_broll()
         self._closed = True
