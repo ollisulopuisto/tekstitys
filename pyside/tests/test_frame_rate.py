@@ -115,3 +115,31 @@ def test_finished_processes_are_released(qtbot, monkeypatch, tmp_path):
         probe.start("fast")
         qtbot.waitUntil(lambda: probe._process is None)
     qtbot.waitUntil(lambda: not probe.findChildren(QProcess))
+
+
+@pytest.mark.parametrize("stage", ["starting", "running", "cancelled"])
+def test_closing_the_window_mid_probe_is_silent(qtbot, monkeypatch, tmp_path, stage):
+    """Qt kills a running process with its owner, and that says "finished" to
+    callbacks whose process is already gone. It showed only on a busy machine,
+    so every stage a window can be closed in is tried here."""
+    import shiboken6
+    from PySide6.QtCore import QObject, QProcess
+
+    from app.services import frame_rate
+
+    executable, args = _probe_script(tmp_path)
+    monkeypatch.setattr(
+        frame_rate, "probe_command", lambda path: (executable, args + [path])
+    )
+    window = QObject()
+    probe = frame_rate.FrameRateProbe(window)
+    with qtbot.captureExceptions() as raised:
+        probe.start("slow")
+        process = probe.findChild(QProcess)
+        if stage != "starting":
+            qtbot.waitUntil(lambda: process.state() == QProcess.ProcessState.Running)
+        if stage == "cancelled":
+            probe.cancel()
+        shiboken6.delete(window)
+        qtbot.wait(20)
+    assert raised == []
