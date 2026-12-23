@@ -18,6 +18,9 @@ for line in sys.stdin:
         sys.stdout.write("\\n".join(req["params"]).replace("ID", req["id"]) + "\\n")
         sys.stdout.flush()
         continue
+    if req["method"] == "go quiet":  # no more answers, but it lives on
+        os.close(1)
+        continue
     if req["method"] == "die":
         # The answers end before the reason and the exit code are there.
         os.close(1)
@@ -119,6 +122,20 @@ def test_a_core_that_dies_fails_its_calls_and_says_why(qtbot, fake_core, caplog)
         with pytest.raises(RuntimeError, match="exited with code 3"):
             waiting.result(timeout=5.0)
         assert "out of memory" in caplog.text
+    finally:
+        client.close()
+
+
+def test_a_core_that_went_quiet_fails_every_call_before_and_after(qtbot, fake_core):
+    """Nobody reads its answers any more, so no call may wait for one."""
+    client = fake_core(chatter_lines=0)
+    try:
+        before = client.call("go quiet", None)
+        with pytest.raises(RuntimeError):
+            before.result(timeout=8.0)
+        assert client.proc.poll() is None
+        with pytest.raises(RuntimeError, match="not running"):
+            client.call("echo", 1).result(timeout=1.0)
     finally:
         client.close()
 
