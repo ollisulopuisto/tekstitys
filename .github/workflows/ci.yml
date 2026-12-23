@@ -22,6 +22,7 @@ jobs:
       contents: read
       pull-requests: read
     outputs:
+      app: ${{ steps.filter.outputs.app }}
       dmg: ${{ steps.filter.outputs.dmg }}
       review: ${{ steps.filter.outputs.review }}
       portal: ${{ steps.filter.outputs.portal }}
@@ -41,6 +42,16 @@ jobs:
           # branch. Pull requests are compared with their base by the action.
           base: ${{ github.ref_name }}
           filters: |
+            app:
+              - 'pyside/**'
+              - 'rust/**'
+              - 'scripts/**'
+              - 'packaging/**'
+              - 'review/**'
+              - 'CHANGELOG.md'
+              - 'pyproject.toml'
+              - 'uv.lock'
+              - '.github/workflows/**'
             review:
               - 'review/**'
               - 'portal/capslap_portal/static/*.js'
@@ -64,6 +75,48 @@ jobs:
               - 'portal/pyproject.toml'
               - 'portal/uv.lock'
               - '.github/workflows/**'
+
+  # The app's own suites, on every pull request. The Mac runs them again at
+  # night and before a release.
+  app-tests:
+    needs: changes
+    if: needs.changes.outputs.app == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install system packages
+        # ffmpeg makes and renders the test videos, Voikko proofreads, the rest
+        # is what Qt needs to start without a screen.
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg fonts-dejavu-core \
+            libvoikko1 voikko-fi libdbus-1-3 libegl1 libfontconfig1 libgl1 \
+            libpulse0 libxkbcommon0
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+      - name: Rust tests
+        working-directory: rust
+        run: cargo test
+      - name: Build Rust core (some Python tests start it)
+        working-directory: rust
+        run: cargo build
+      - name: Setup uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+      - name: Python tests
+        # A blocked Qt event loop is something the per-test timeout cannot
+        # interrupt; this cut-off can.
+        timeout-minutes: 15
+        run: uv run python -m pytest
+        env:
+          QT_QPA_PLATFORM: offscreen
+          TEKSTITYS_RUN_EVERY_TEST: "1"
 
   dmg-layout:
     needs: changes

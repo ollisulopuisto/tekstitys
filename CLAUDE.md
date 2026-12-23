@@ -28,5 +28,6 @@ commit. The test commit is red for the right reason.
 
 Run `uvx ruff@0.16.7 format pyside scripts` and `uvx ruff@0.16.7 check pyside scripts`.
 Tests: `QT_QPA_PLATFORM=offscreen uv run python -m pytest pyside/tests scripts`
-(build the Rust core first with `cd rust && cargo build`;
-`pyside/tests/test_bundle_version.py` needs the macOS bundle and fails elsewhere).
+(build the Rust core first with `cd rust && cargo build`). All of them pass on
+Linux too, with `ffmpeg`, `libvoikko1` and `voikko-fi` installed; CI runs them on
+every pull request and fails on a skipped test.

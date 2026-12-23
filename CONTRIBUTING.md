@@ -70,25 +70,30 @@ tests, and linters locally.
 ## CI job selection
 
 `.github/workflows/ci.yml` detects changed paths before starting the component
-jobs. Rust changes run Rust checks; PySide source, tests, Rust core changes,
-and the review fixture run PySide tests; review page JavaScript changes run
-review tests; portal changes and review page changes run portal tests and the
-image build. Python source and Python project configuration changes run Ruff
-on Ubuntu, separately from the slower macOS PySide tests. Workflow changes run
-all CI jobs. Documentation-only changes skip the component jobs.
+jobs, all on Ubuntu. Changes to the app, the Rust core, the scripts, the
+packaging, the review page or the changelog run the Rust tests and the whole
+pytest suite (`app-tests`); review page JavaScript changes run review tests;
+portal changes and review page changes run portal tests and the image build.
+Python source and Python project configuration changes run Ruff. Workflow
+changes run all CI jobs. Other documentation-only changes skip the component
+jobs.
+
+The same two app suites run on a Mac in `macos-tests.yml`: every night, by hand,
+and before a release is published.
+
+`scripts/tests/test_ci_runs_every_test.py` fails when a test file is in no pull
+request job. In CI `TEKSTITYS_RUN_EVERY_TEST=1` turns a skipped test into a
+failure: install what the test needs instead. A test that reaches past the
+machine it runs on fails everywhere.
 
 When a test starts reading a fixture or shared build input from another
 component, add that path to the dependent component's filter in `ci.yml`.
 
-### Optional: Finnish spell check
+### Finnish proofreading from source
 
-`brew install libvoikko` turns on the caption table's spell checking. The
-Python wrapper (`libvoikko`) is a normal dependency, but it is a ctypes
-shim: without the native library and its dictionary, `SpellChecker`
-reports no errors and the UI behaves as if the feature did not exist.
-`PYCAPSLAP_DISABLE_SPELLCHECK=1` forces that state, and
-`PYCAPSLAP_VOIKKO_LIB_PATH` points at the native library if it lives
-somewhere the usual Homebrew/MacPorts paths don't cover.
+`brew install libvoikko` (on Debian or Ubuntu `apt install libvoikko1 voikko-fi`)
+gives a source checkout the native library and dictionary that
+`app/services/proofreading.py` needs. The packaged app carries its own copies.
 
 ### Where caption layout lives
 
