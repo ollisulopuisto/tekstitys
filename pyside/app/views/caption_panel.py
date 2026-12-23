@@ -175,7 +175,6 @@ class CaptionPanelWidget(QWidget):
     apply_position_to_all_requested = Signal(float)
     style_changed = Signal(object)
     auto_place_requested = Signal()
-    save_requested = Signal()
     transcribe_requested = Signal()
     transcription_backend_changed = Signal(str)
     orukeet_settings_requested = Signal()
@@ -367,10 +366,6 @@ class CaptionPanelWidget(QWidget):
         )
         self.btn_fix_orphans.clicked.connect(self._on_fix_orphans_clicked)
 
-        self.btn_save = tile("Save", "save", compact=True)
-        self.btn_save.setToolTip("Save captions")
-        self.btn_save.clicked.connect(self.save_requested.emit)
-
         # Three equal columns: every button in a row lines up with the one above.
         for column in range(3):
             header_layout.setColumnStretch(column, 1)
@@ -381,7 +376,6 @@ class CaptionPanelWidget(QWidget):
             self.btn_combine_syllables,
             self.btn_group_words,
             self.btn_fix_orphans,
-            self.btn_save,
         ):
             button.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         page_transcribe.layout().addLayout(header_layout)
@@ -455,37 +449,37 @@ class CaptionPanelWidget(QWidget):
         # Row for word-level shifting
         row_shift = QGridLayout()
         row_shift.setSpacing(4)
-        lbl_shift = QLabel("Adjust words:")
+        lbl_shift = QLabel("Selected caption:")
         theme.style(lbl_shift, "font-size: 11px; color: $text_secondary;")
         row_shift.addWidget(lbl_shift, 0, 0, 1, 3)
 
-        self.btn_mark_start = QPushButton("In")
+        self.btn_mark_start = QPushButton(labels.label("Start here"))
         self.btn_mark_start.setToolTip(
-            "Set the active caption's start to the playback position"
+            "Set the selected caption's start to the playback position"
         )
         theme.style(self.btn_mark_start, SMALL_QSS)
         self.btn_mark_start.clicked.connect(self.mark_start_requested.emit)
         row_shift.addWidget(self.btn_mark_start, 1, 0)
 
-        self.btn_mark_end = QPushButton("Out")
+        self.btn_mark_end = QPushButton(labels.label("End here"))
         self.btn_mark_end.setToolTip(
-            "Set the active caption's end to the playback position"
+            "Set the selected caption's end to the playback position"
         )
         theme.style(self.btn_mark_end, SMALL_QSS)
         self.btn_mark_end.clicked.connect(self.mark_end_requested.emit)
         row_shift.addWidget(self.btn_mark_end, 1, 1)
 
-        self.btn_shift_prev = QPushButton(labels.label("◀ shift start"))
+        self.btn_shift_prev = QPushButton(labels.label("◀ First word"))
         self.btn_shift_prev.setToolTip(
-            "Move first word of selected segment to previous segment"
+            "Move the selected caption's first word to the caption before"
         )
         theme.style(self.btn_shift_prev, SMALL_QSS)
         self.btn_shift_prev.clicked.connect(self._on_shift_prev_clicked)
         row_shift.addWidget(self.btn_shift_prev, 2, 0)
 
-        self.btn_shift_next = QPushButton(labels.label("shift end ▶"))
+        self.btn_shift_next = QPushButton(labels.label("Last word ▶"))
         self.btn_shift_next.setToolTip(
-            "Move last word of selected segment to next segment"
+            "Move the selected caption's last word to the caption after"
         )
         theme.style(self.btn_shift_next, SMALL_QSS)
         self.btn_shift_next.clicked.connect(self._on_shift_next_clicked)
@@ -507,8 +501,7 @@ class CaptionPanelWidget(QWidget):
         edit_actions.setSpacing(4)
         edit_actions.addWidget(self.btn_add_cue, 0, 0)
         edit_actions.addWidget(self.btn_fix_orphans, 0, 1)
-        edit_actions.addWidget(self.btn_save, 0, 2)
-        for column in range(3):
+        for column in range(2):
             edit_actions.setColumnStretch(column, 1)
         edit_page_layout.addLayout(edit_actions)
 

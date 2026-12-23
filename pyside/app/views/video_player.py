@@ -11,7 +11,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from app import theme
+from app import labels, theme
 from app.views.caption_panel import format_timestamp
 from app.views.tile_buttons import SMALL_QSS, set_icon
 from app.views.video_canvas import VideoCanvasWidget
@@ -170,14 +170,13 @@ class VideoPlayerWidget(QWidget):
         buttons_row.addWidget(self.stop_btn)
 
         # Mark the trim's start / end at the playhead (also the I and O keys)
-        self.mark_in_btn = QPushButton("I")
-        self.mark_in_btn.setToolTip("Set the trim's start here (I)")
+        self.mark_in_btn = QPushButton(labels.label("Trim start"))
+        self.mark_in_btn.setToolTip("Trim start (I)\nThe video starts at the playhead.")
         self.mark_in_btn.clicked.connect(self.mark_in_requested)
-        self.mark_out_btn = QPushButton("O")
-        self.mark_out_btn.setToolTip("Set the trim's end here (O)")
+        self.mark_out_btn = QPushButton(labels.label("Trim end"))
+        self.mark_out_btn.setToolTip("Trim end (O)\nThe video ends at the playhead.")
         self.mark_out_btn.clicked.connect(self.mark_out_requested)
         for btn in (self.mark_in_btn, self.mark_out_btn):
-            btn.setFixedWidth(32)
             # Clicking must not take focus, or Space would press the button
             # instead of playing and pausing.
             btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)

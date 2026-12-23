@@ -20,6 +20,10 @@ and this project adheres to [Calendar Versioning](https://calver.org/) (`vYY.MM.
 - The safe zones of TikTok, Reels and Shorts show only in the Position tab and
   while you drag a caption, so the picture is clear the rest of the time. The
   app remembers which of them you use.
+- Buttons say what they do. Trim Start and Trim End (I and O) cut the video;
+  Start Here and End Here set the selected caption's times; First Word and Last
+  Word move a word to the caption before or after.
+- Save is in one place, the toolbar (⌘S).
 
 ## [v26.12.23.2] - 2026-12-23
 
