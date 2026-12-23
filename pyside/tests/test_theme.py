@@ -267,6 +267,17 @@ def test_a_length_flag_follows_the_scheme(system_scheme, qtbot):
         assert shown == theme.COLORS[scheme]["danger_text"]
 
 
+def test_nothing_deleted_is_left_listening_to_the_theme():
+    """Qt drops a connection to a widget's own method when the widget goes. A
+    lambda stays, runs on the dead widget and stops the rest from restyling."""
+    offenders = [
+        f"{path.relative_to(APP)}:{n}"
+        for path, n, line in _app_lines()
+        if re.search(r"signals\.changed\.connect\(\s*lambda", line)
+    ]
+    assert offenders == []
+
+
 # The neutrals the app used before Selkeä's tokens, plus two stray greys.
 OLD_NEUTRALS = re.compile(
     r"#(?:0f0f11|18181b|1c1c1f|1f1f23|27272a|3f3f46|52525b|71717a|a1a1aa|"

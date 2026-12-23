@@ -18,6 +18,7 @@ from string import Template
 import shiboken6
 from PySide6.QtCore import QEvent, QObject, Qt, Signal
 from PySide6.QtGui import QColor, QGuiApplication, QPalette
+from PySide6.QtWidgets import QGraphicsDropShadowEffect
 
 from app.selkea_tokens import COLORS, RADIUS
 
@@ -36,6 +37,7 @@ __all__ = [
     "install",
     "px",
     "qss",
+    "raise_up",
     "refresh",
     "resolve_accent",
     "rgba",
@@ -224,6 +226,19 @@ def style(widget, template: str) -> None:
     """Style `widget` from a template, now and whenever the theme changes."""
     _styled[widget] = template
     widget.setStyleSheet(qss(template))
+
+
+def raise_up(widget) -> None:
+    """Selkeä's shadow-raised, for what floats over the window. Call it as the
+    widget is shown, so it has the shadow of the scheme it is shown in."""
+    effect = widget.graphicsEffect()
+    if not isinstance(effect, QGraphicsDropShadowEffect):
+        effect = QGraphicsDropShadowEffect(widget)
+        widget.setGraphicsEffect(effect)
+    light = scheme() == "light"
+    effect.setOffset(0, 6 if light else 8)
+    effect.setBlurRadius(20 if light else 24)
+    effect.setColor(QColor(16, 24, 28, 36) if light else QColor(0, 0, 0, 115))
 
 
 def _system_accent() -> QColor | None:

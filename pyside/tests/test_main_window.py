@@ -856,9 +856,7 @@ def test_import_review_applies_fixes_and_shows_comments(
     window.close()
 
 
-def test_import_review_of_other_captions_changes_nothing(
-    qtbot, tmp_path, no_modal_message_boxes
-):
+def test_import_review_of_other_captions_changes_nothing(qtbot, tmp_path):
     import json
 
     window = MainWindow()
@@ -873,7 +871,7 @@ def test_import_review_of_other_captions_changes_nothing(
     window.import_review_file(str(path))
 
     assert [s.text for s in window.caption_panel.segments] == ["Yksi"]
-    assert no_modal_message_boxes[-1][0] == "warning"
+    assert window.toast.is_error()
     window.close()
 
 
@@ -1095,12 +1093,12 @@ def test_the_logo_goes_into_the_render_unless_turned_off_for_the_video(qtbot, tm
     window.close()
 
 
-def test_broll_button_waits_for_a_transcript(qtbot, no_modal_message_boxes):
+def test_broll_button_waits_for_a_transcript(qtbot):
     window = MainWindow()
     qtbot.addWidget(window)
     assert not window.broll_btn.isEnabled()
     window._on_broll()
-    assert no_modal_message_boxes[-1][0] == "information"
+    assert window.toast.text() == "Open a video first."
     window.close()
 
 
@@ -1173,9 +1171,7 @@ def test_the_open_dialog_offers_audio_files():
     assert "*.m4a" in OPEN_FILES and "*.mp3" in OPEN_FILES and "*.mp4" in OPEN_FILES
 
 
-def test_rendering_an_audio_file_says_what_to_do_instead(
-    qtbot, tmp_path, monkeypatch, no_modal_message_boxes
-):
+def test_rendering_an_audio_file_says_what_to_do_instead(qtbot, tmp_path, monkeypatch):
     from app.views import main_window as mw
 
     audio = tmp_path / "ep.wav"
@@ -1190,8 +1186,7 @@ def test_rendering_an_audio_file_says_what_to_do_instead(
         lambda self: mw.QUrl.fromLocalFile(str(audio)),
     )
     window._on_render_video_requested()
-    kind, text = no_modal_message_boxes[-1]
-    assert kind == "information"
+    text = window.toast.text()
     assert "audio" in text.lower() and "B-roll Reel" in text
     window.close()
 
@@ -1227,13 +1222,13 @@ def _transcribing_window(qtbot, monkeypatch, tmp_path, duration_ms, marks=None):
 
 
 def test_transcribing_a_long_recording_without_marks_asks_for_a_range(
-    qtbot, monkeypatch, tmp_path, no_modal_message_boxes
+    qtbot, monkeypatch, tmp_path
 ):
     window, sent, _ = _transcribing_window(qtbot, monkeypatch, tmp_path, 47 * 60_000)
     window._on_transcribe_requested()
     assert sent == []  # no transcription request is sent without a range
-    kind, text = no_modal_message_boxes[-1]
-    assert kind == "information" and "47:00" in text and "press I" in text
+    text = window.toast.text()
+    assert "47:00" in text and "press I" in text
     window.close()
 
 

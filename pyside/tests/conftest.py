@@ -16,8 +16,11 @@ SAMPLE_VIDEO = REPO_ROOT / "rust" / "bin" / "test_input.mp4"
 
 
 @pytest.fixture(autouse=True)
-def isolated_settings(tmp_path_factory):
-    """Each test gets empty QSettings, never the user's own."""
+def isolated_settings(qapp, tmp_path_factory):
+    """Each test gets empty QSettings, never the user's own.
+
+    It asks for qapp so that the process's one Qt application can show widgets,
+    whichever test runs first; tests/test_app_isolation.py pins this."""
     # Not tmp_path: tests list what is in theirs.
     settings_dir = tmp_path_factory.mktemp("settings")
     QCoreApplication.setOrganizationName("TekstitysTests")

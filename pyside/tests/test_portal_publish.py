@@ -133,7 +133,7 @@ def test_portal_request_path_validation():
 
 
 def test_publish_uploads_the_render_and_the_fixes_come_back(
-    qtbot, tmp_path, fake_portal, no_modal_message_boxes
+    qtbot, tmp_path, fake_portal
 ):
     from PySide6.QtCore import QSettings
 
@@ -179,19 +179,16 @@ def test_publish_uploads_the_render_and_the_fixes_come_back(
     qtbot.waitUntil(
         lambda: window.caption_panel.segments[0].text == "Kyllä on sää", timeout=5000
     )
-    assert "Maija" in no_modal_message_boxes[-1][1]
+    assert "Maija" in window.toast.text()
     window.close()
 
 
-def test_import_from_portal_needs_a_publish_first(
-    qtbot, tmp_path, no_modal_message_boxes
-):
+def test_import_from_portal_needs_a_publish_first(qtbot, tmp_path):
     from app.models.project import VideoMetadata
 
     window = MainWindow()
     qtbot.addWidget(window)
     window.project.video = VideoMetadata(path=str(tmp_path / "other.mp4"))
     window._on_import_from_portal()
-    kind, text = no_modal_message_boxes[-1]
-    assert kind == "information" and "Publish this video" in text
+    assert "Publish this video" in window.toast.text()
     window.close()

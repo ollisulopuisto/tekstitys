@@ -7,6 +7,14 @@ and this project adheres to [Calendar Versioning](https://calver.org/) (`vYY.MM.
 
 ## [Unreleased]
 
+### Changed
+- Messages no longer stop you with a box to click away. They show at the foot of
+  the window and go by themselves; an error stays until you close it, and a long
+  one can be copied whole. Where something is missing, the message has the button
+  for it: Open Video… or Transcribe.
+- Errors say what did not happen, for example "The video was not rendered", and
+  then why.
+
 ## [v26.12.23.1] - 2026-12-23
 
 ### Changed

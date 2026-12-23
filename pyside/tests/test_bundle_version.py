@@ -92,6 +92,10 @@ class BundleVersionTests(unittest.TestCase):
         plist = bundle_calls[0]["info_plist"]
         self.assertEqual(plist["CFBundleShortVersionString"], "26.10.30.2")
         self.assertEqual(plist["CFBundleVersion"], "26.10.30.2")
+        # macOS shows a framework's windows (Sparkle's update window) and its own
+        # panels only in a language the app declares. The app's text is English.
+        self.assertEqual(plist["CFBundleDevelopmentRegion"], "en")
+        self.assertEqual(plist["CFBundleLocalizations"], ["en"])
 
 
 if __name__ == "__main__":
