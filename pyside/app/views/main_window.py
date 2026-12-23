@@ -112,6 +112,13 @@ CROP_MODES: list[tuple[str, str]] = [
     ("Crop from the start (top/left)", "start"),
     ("Crop from the end (bottom/right)", "end"),
 ]
+# The same choices as the Output tile names them.
+CROP_SUMMARY = {
+    "fit": "Fit with black bars",
+    "fill": "Crop",
+    "start": "Crop from start",
+    "end": "Crop from end",
+}
 CROP_MODE_KEY = "render/crop_mode"
 # Shapes closer than this are the same shape: nothing to crop or letterbox.
 ASPECT_TOLERANCE = 0.01
@@ -531,7 +538,6 @@ class MainWindow(QMainWindow):
         output_form.addRow("Proof copy", self.proof_combo)
         output_form.addRow("Intro/outro", self.bumpers_btn)
         output_form.addRow("Logo", self.bug_btn)
-        self._update_output_summary()
 
         self.thumb_btn = dense_tile("Thumbnail", "image", tooltip("extract_thumbnail"))
         self.thumb_btn.clicked.connect(self.trigger_extract_thumbnail)
@@ -562,6 +568,8 @@ class MainWindow(QMainWindow):
         self.player = VideoPlayerWidget(self)
         self.player.seek_latency_measured.connect(self._on_seek_latency)
         self.overlay = self.player.overlay
+        # The crop in the summary depends on the video's shape: after the player.
+        self._update_output_summary()
         left_col.addWidget(self.player, stretch=1)
 
         # Visual Timeline Widget, with its edit tools and zoom above it.
@@ -851,6 +859,7 @@ class MainWindow(QMainWindow):
         self.crop_label.setVisible(offered)
         # The editor draws the same choice the render makes.
         self.player.canvas.set_crop_fill(offered and self._crop_mode() != "fit")
+        self._update_output_summary()
 
     def _update_output_summary(self) -> None:
         """The Output tile names what differs from the defaults; its tooltip
@@ -860,8 +869,16 @@ class MainWindow(QMainWindow):
         side = self.proof_combo.currentData()
         proof = f"+{side}p" if side else "No proof"
         now = [fmt, proof, self.bumpers_btn.text(), self.bug_btn.text()]
-        usual = ("Source", f"+{PROOF_COPIES[1][1]}p", "No intro/outro", "No logo")
-        differs = [value for value, plain in zip(now, usual) if value != plain]
+        if self._crop_offered():
+            now.insert(1, CROP_SUMMARY[self._crop_mode()])
+        usual = {
+            "Source",
+            CROP_SUMMARY["fit"],
+            f"+{PROOF_COPIES[1][1]}p",
+            "No intro/outro",
+            "No logo",
+        }
+        differs = [value for value in now if value not in usual]
         self.output_btn.setText(" \u00b7 ".join(["Output", *differs]))
         self.output_btn.setToolTip(
             f"What Render makes: {', '.join(now)}.\nOpens the output settings."
