@@ -21,9 +21,9 @@ TARGET = ROOT / "pyside" / "app" / "selkea_tokens.py"
 CHROME = (
     "surface-app surface-panel surface-raised surface-sunken surface-hover "
     "surface-active border-subtle border border-strong text text-secondary "
-    "text-tertiary text-disabled text-on-accent accent accent-hover accent-text "
-    "accent-subtle focus-ring warn warn-text warn-subtle danger danger-text "
-    "danger-subtle ok ok-text"
+    "text-tertiary text-disabled accent accent-fill accent-fill-hover "
+    "text-on-accent-fill accent-text accent-subtle focus-ring warn warn-text "
+    "warn-subtle danger danger-text danger-subtle text-on-danger ok ok-text"
 ).split()
 
 

@@ -127,23 +127,23 @@ def chevron_url() -> str:
 
 TILE_QSS = """
 QToolButton#tile {
-    background-color: $surface_raised; border: 1px solid $border; border-radius: $radius_md;
+    background-color: $surface_raised; border: 1px solid $border; border-radius: $radius_sm;
     color: $text; font-size: 11px; font-weight: 500; padding: 3px 4px;
 }
 QToolButton#tile:hover { background-color: $surface_hover; border-color: $border_strong; color: $text; }
 QToolButton#tile:pressed { background-color: $surface_panel; border-color: $border; }
 QToolButton#tile:checked { background-color: $accent_subtle; border-color: $accent; color: $accent_text; }
-QToolButton#tile:checked:hover { border-color: $accent_hover; }
+QToolButton#tile:checked:hover { border-color: $accent_text; }
 QToolButton#tile:disabled { background-color: $surface_panel; border-color: $border_subtle; color: $text_disabled; }
 QToolButton#tile:focus { border-color: $focus_ring; }
 QToolButton[popupMode="2"] { padding-right: 14px; }
 QToolButton::menu-indicator { subcontrol-origin: padding; subcontrol-position: right center; right: 4px; width: 8px; }
 QToolButton#primary {
-    background-color: $accent; border: 1px solid $accent_hover; border-radius: $radius_md;
-    color: $text_on_accent; font-size: 12px; font-weight: 700; padding: 3px 4px;
+    background-color: $accent_fill; border: 1px solid $accent_fill_hover; border-radius: $radius_sm;
+    color: $text_on_accent_fill; font-size: 12px; font-weight: 600; padding: 3px 4px;
 }
-QToolButton#primary:hover { background-color: $accent_hover; border-color: $accent_hover; }
-QToolButton#primary:pressed { background-color: $accent_deep; border-color: $accent; }
+QToolButton#primary:hover { background-color: $accent_fill_hover; border-color: $accent_fill_hover; }
+QToolButton#primary:pressed { background-color: $accent_fill_pressed; border-color: $accent_fill; }
 QToolButton#primary:disabled { background-color: $surface_panel; border-color: $border_subtle; color: $text_disabled; }
 """
 

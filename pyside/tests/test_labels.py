@@ -23,6 +23,14 @@ from app import labels
         ("fix orphans", "Fix Orphans"),
         ("◀ shift start", "◀ Shift Start"),
         ("shift end ▶", "Shift End ▶"),
+        ("import from the portal", "Import from the Portal"),
+        ("copy into a new project", "Copy into a New Project"),
+        ("render with captions", "Render with Captions"),
+        ("send via portal", "Send via Portal"),
+        ("frames per second", "Frames per Second"),
+        ("workspace: the edit", "Workspace: The Edit"),  # a new start after a colon
+        ("shift by 10 ms", "Shift by 10 ms"),  # a unit after a number stays
+        ("skip 1 s back", "Skip 1 s Back"),
         ("", ""),
     ],
 )

@@ -6,8 +6,9 @@ import sys
 
 _SMALL = {
     "a", "an", "the", "and", "but", "or", "nor", "for", "as", "at", "by",
-    "in", "of", "on", "to", "vs",
+    "in", "of", "on", "to", "from", "into", "onto", "with", "via", "per", "vs",
 }  # fmt: skip
+_UNITS = {"s", "ms", "min", "h", "px", "fps", "x"}
 
 
 def on_mac() -> bool:
@@ -15,8 +16,9 @@ def on_mac() -> bool:
 
 
 def title_case(text: str) -> str:
-    """Capitalise every word except the small ones (unless first or last).
-    A word with a capital inside it (macOS, iCloud) is left as written."""
+    """Capitalise every word except the small ones (unless first, last or after
+    a colon). A word with a capital inside it (macOS, iCloud) and a unit after a
+    number (10 ms) are left as written."""
     words = text.split(" ")
     real = [i for i, w in enumerate(words) if any(c.isalnum() for c in w)]
     if not real:
@@ -29,7 +31,12 @@ def title_case(text: str) -> str:
         if (
             pos is None
             or any(c.isupper() for c in word[pos + 1 :])
-            or (core in _SMALL and i not in (first, last))
+            or (i and core in _UNITS and words[i - 1].isdigit())
+            or (
+                core in _SMALL
+                and i not in (first, last)
+                and not words[i - 1].endswith(":")
+            )
         ):
             out.append(word)
         else:

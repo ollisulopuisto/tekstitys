@@ -654,7 +654,7 @@ class MainWindow(QMainWindow):
                 border-radius: $radius_sm;
                 text-align: center;
                 color: $text;
-                font-size: 10px;
+                font-size: 11px;
                 font-weight: 600;
             }
             QProgressBar::chunk {
@@ -734,7 +734,7 @@ class MainWindow(QMainWindow):
             QDialog QComboBox, QDialog QLineEdit { background-color: $surface_raised; color: $text; border: 1px solid $border_strong; padding: 4px; }
             QDialog QAbstractItemView { background-color: $surface_raised; color: $text; selection-background-color: $accent_subtle; selection-color: $accent_text; }
             QWidget { color: $text; }
-            QGroupBox { font-weight: bold; border: 1px solid $border_subtle; border-radius: $radius_md; margin-top: 10px; padding-top: 10px; }
+            QGroupBox { font-weight: 600; border: 1px solid $border_subtle; border-radius: $radius_md; margin-top: 10px; padding-top: 10px; }
             QGroupBox::title { subcontrol-origin: margin; left: 10px; padding: 0 4px; color: $text_secondary; }
             QPushButton { background-color: $surface_raised; border: 1px solid $border; border-radius: $radius_sm; padding: 5px 12px; font-weight: 500; }
             QPushButton:hover { background-color: $surface_hover; }
@@ -742,7 +742,7 @@ class MainWindow(QMainWindow):
             QPushButton:disabled { background-color: $surface_panel; color: $text_disabled; border-color: $border_subtle; }
             QSlider::groove:horizontal { height: 6px; background: $surface_raised; border-radius: $radius_xs; }
             QSlider::sub-page:horizontal { background: $accent; border-radius: $radius_xs; }
-            QSlider::handle:horizontal { background: #ffffff; width: 14px; margin: -4px 0; border-radius: $radius_pill; }
+            QSlider::handle:horizontal { background: $text; width: 14px; margin: -4px 0; border-radius: $radius_handle; }
             QStatusBar { background-color: $surface_panel; border-top: 1px solid $border_subtle; color: $text_secondary; }
             QSplitter::handle { background-color: $surface_raised; }
             QTabBar::tab { background: $surface_panel; color: $text_secondary; padding: 7px 10px; border-top-left-radius: $radius_md; border-top-right-radius: $radius_md; font-weight: 600; margin-right: 2px; }
