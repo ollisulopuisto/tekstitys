@@ -37,13 +37,15 @@ QToolButton:hover { background-color: $surface_hover; }
 
 
 class Toast(QFrame):
-    """One message at a time; a new one takes the place of the last."""
+    """One message at a time. Errors wait in line until each is closed; any other
+    message shows over them at once, and the error comes back after it."""
 
     def __init__(self, host: QWidget, above: QWidget | None = None) -> None:
         """`above`: a widget at the host's foot (the status bar) to stay clear of."""
         super().__init__(host)
         self._above = above
         self._error = False
+        self._unread: list[tuple[str, tuple | None]] = []  # errors, oldest first
         self._action: Callable[[], object] | None = None
         self.setObjectName("toast")
         theme.style(self, _FRAME)
@@ -73,12 +75,12 @@ class Toast(QFrame):
         self.close_button.setAccessibleName("Close message")
         set_icon(self.close_button, "close")
         theme.style(self.close_button, _CLOSE)
-        self.close_button.clicked.connect(self.hide)
+        self.close_button.clicked.connect(self._close)
         row.addWidget(self.close_button)
 
         self.timer = QTimer(self)
         self.timer.setSingleShot(True)
-        self.timer.timeout.connect(self.hide)
+        self.timer.timeout.connect(self._close)
         host.installEventFilter(self)
         self.hide()
 
@@ -101,8 +103,24 @@ class Toast(QFrame):
     def say_error(
         self, text: str, action: tuple[str, Callable[[], object]] | None = None
     ) -> None:
-        """Say what failed. Stays until the person closes it."""
-        self._show(text, action, error=True)
+        """Say what failed. Stays until the person closes it; one that comes while
+        another is unread waits its turn."""
+        if any(text == waiting for waiting, _ in self._unread):
+            return
+        self._unread.append((text, action))
+        if len(self._unread) == 1:
+            self._show(text, action, error=True)
+
+    def _close(self) -> None:
+        """Done with the message on show; the oldest unread error is next."""
+        self.timer.stop()
+        if self._error and self._unread:
+            self._unread.pop(0)
+        self._error = False
+        if self._unread:
+            self._show(*self._unread[0], error=True)
+        else:
+            self.hide()
 
     def _show(self, text: str, action, *, error: bool) -> None:
         self.timer.stop()
@@ -130,7 +148,7 @@ class Toast(QFrame):
 
     def _run_action(self) -> None:
         action = self._action
-        self.hide()
+        self._close()
         if action is not None:
             action()
 
