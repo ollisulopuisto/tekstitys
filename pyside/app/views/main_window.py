@@ -721,7 +721,6 @@ class MainWindow(QMainWindow):
         self.caption_panel.segment_updated.connect(self._on_segment_text_updated)
         self.caption_panel.segments_updated.connect(self._on_segments_updated)
         self.caption_panel.style_changed.connect(self._on_style_changed)
-        self.caption_panel.save_requested.connect(self._on_save_requested)
         self.caption_panel.mark_start_requested.connect(self._set_caption_start_here)
         self.caption_panel.mark_end_requested.connect(self._set_caption_end_here)
         self.caption_panel.auto_place_requested.connect(self._on_auto_place_requested)
