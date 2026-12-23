@@ -15,7 +15,6 @@ from PySide6.QtGui import QColor, QFont, QKeySequence, QPainter
 from PySide6.QtWidgets import (
     QDialog,
     QFrame,
-    QGraphicsDropShadowEffect,
     QLabel,
     QLineEdit,
     QListWidget,
@@ -306,11 +305,6 @@ class CommandPalette(QDialog):
         self.panel = QFrame(self)
         self.panel.setObjectName("panel")
         self.panel.setFixedWidth(PANEL_WIDTH)
-        shadow = QGraphicsDropShadowEffect(self.panel)
-        shadow.setBlurRadius(24)
-        shadow.setOffset(0, 8)
-        shadow.setColor(QColor(0, 0, 0, 115))
-        self.panel.setGraphicsEffect(shadow)
 
         self.input = QLineEdit(self.panel)
         self.input.setPlaceholderText("Jump to a caption or run an action")
@@ -346,6 +340,7 @@ class CommandPalette(QDialog):
         self.refresh()
 
     def open_palette(self) -> None:
+        theme.raise_up(self.panel)
         self.input.clear()
         self.refresh()
         parent = self.parentWidget()

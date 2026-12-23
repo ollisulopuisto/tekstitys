@@ -222,6 +222,10 @@ if sys.platform == "darwin":
         info_plist={
             "CFBundleName": "Tekstitys",
             "CFBundleDisplayName": "Tekstitys",
+            # The languages the app's own text comes in. macOS shows Sparkle's
+            # update window and the system panels only in one of these.
+            "CFBundleDevelopmentRegion": "en",
+            "CFBundleLocalizations": ["en"],
             "CFBundleShortVersionString": bundle_version,
             "CFBundleVersion": bundle_version,
             # This is a foreground GUI app. PyInstaller's generated default

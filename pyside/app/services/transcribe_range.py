@@ -75,9 +75,6 @@ def clock(ms: int) -> str:
 
 def ask_text(duration_ms: int) -> str:
     return (
-        f"This recording is {clock(duration_ms)} long, and transcribing all of it "
-        "at once keeps the computer busy for a long time.\n\n"
-        "Mark the part to transcribe first: play to where it starts and press I, "
-        "then to where it ends and press O. Transcribe then covers just that "
-        "part, and a later one can be added beside it."
+        f"This recording is {clock(duration_ms)} long. Mark the part to transcribe: "
+        "press I where it starts and O where it ends."
     )

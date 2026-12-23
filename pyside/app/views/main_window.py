@@ -86,6 +86,7 @@ from app.views.thumbnail_panel import ThumbnailPanel
 from app.views.tile_buttons import ROW_HEIGHT, chip, dense_tile
 from app.views.flow_layout import FlowLayout
 from app.views.timeline import TimelineScroll, VisualTimelineWidget
+from app.views.toast import Toast
 from app.views.video_canvas import SAFE_PLATFORMS
 from app.views.whats_new_dialog import WhatsNewDialog
 from app.views.video_player import VideoPlayerWidget
@@ -671,6 +672,7 @@ class MainWindow(QMainWindow):
         self.status.addPermanentWidget(self.broll_cancel_btn)
 
         self.status.showMessage("Ready. Drop a 1080p video or click Open Video.")
+        self.toast = Toast(self, above=self.status)
 
     def _setup_connections(self) -> None:
         # Player signals
@@ -1272,10 +1274,8 @@ class MainWindow(QMainWindow):
             )
         else:
             self.status.showMessage("Failed to save captions sidecar.", 3000)
-            QMessageBox.warning(
-                self,
-                "Save failed",
-                "The project was not saved. Your edits are still open.",
+            self.toast.say_error(
+                "The project was not saved. Your edits are still open."
             )
         return success
 
@@ -1302,9 +1302,7 @@ class MainWindow(QMainWindow):
         self.caption_panel.commit_active_editor()
         self.project.segments = list(self.caption_panel.segments)
         if not self.project.video_path or not self.project.segments:
-            QMessageBox.information(
-                self, "B-roll", "Load a recording and transcribe it first."
-            )
+            self._say_what_is_missing()
             return
         segments = list(self.project.segments)
         source = self.project.video_path
@@ -1389,15 +1387,13 @@ class MainWindow(QMainWindow):
         self._finish_broll()
         self.progress_bar.setVisible(False)
         self.status.clearMessage()
-        QMessageBox.warning(self, "B-roll", message)
+        self.toast.say_error(f"The B-roll reel was not made: {message}")
 
     def _on_export_for_review(self) -> None:
         self.caption_panel.commit_active_editor()
         self.project.segments = list(self.caption_panel.segments)
         if not self.project.video_path or not self.project.segments:
-            QMessageBox.information(
-                self, "Client Review", "Load a video with captions first."
-            )
+            self._say_what_is_missing()
             return
         default = f"{self.project.video_path}.review.capslap.json"
         path, _ = QFileDialog.getSaveFileName(
@@ -1414,7 +1410,7 @@ class MainWindow(QMainWindow):
         try:
             Path(path).write_text(json.dumps(data, indent=2), encoding="utf-8")
         except OSError as err:
-            QMessageBox.warning(self, "Client Review", f"Could not save: {err}")
+            self.toast.say_error(f"The review file was not saved: {err}")
             return
         self._review_password = password
         how = (
@@ -1483,7 +1479,7 @@ class MainWindow(QMainWindow):
                 if data is None:
                     return
         except (OSError, ValueError) as err:
-            QMessageBox.warning(self, "Import Review", f"Could not read it: {err}")
+            self.toast.say_error(f"Could not read the review file: {err}")
             return
         self.import_review_data(data)
 
@@ -1495,9 +1491,9 @@ class MainWindow(QMainWindow):
             reason = (
                 str(err)
                 if isinstance(err, ReviewMismatch)
-                else f"Could not read it: {err}"
+                else f"Could not read the review: {err}"
             )
-            QMessageBox.warning(self, "Import Review", reason)
+            self.toast.say_error(reason)
             return
         if result.changed:
             self.project.segments = segments
@@ -1505,15 +1501,34 @@ class MainWindow(QMainWindow):
             self.set_caption_segments(segments)
             self._on_position_changed(self.player.media_player.position())
         message = result.summary()
-        if result.comments:
-            notes = "\n\n".join(
-                f"#{n} “{text}”\n→ {comment}" for n, text, comment in result.comments
-            )
-            message += f"\n\nComments:\n\n{notes}"
         if result.changed:
-            message += "\n\nSave the project to keep the changes."
-        self.status.showMessage(result.summary(), 8000)
-        QMessageBox.information(self, "Import Review", message)
+            self.toast.say(message, action=("Save project", self.save_btn.click))
+        else:
+            self.toast.say(message)
+        if result.comments:
+            self._show_review_comments(message, result.comments)
+
+    def _show_review_comments(self, summary: str, comments) -> None:
+        """What a client wrote, in a dialog: it is there to be read, line by line."""
+        notes = "\n\n".join(
+            f"#{n} “{text}”\n→ {comment}" for n, text, comment in comments
+        )
+        QMessageBox.information(self, "Review Comments", f"{summary}\n\n{notes}")
+
+    def _say_what_is_missing(self) -> None:
+        """What a command needs first: a video, or captions."""
+        if not self.project.video_path and not (
+            self.player.media_player.source().toLocalFile()
+        ):
+            self.toast.say(
+                "Open a video first.",
+                action=("Open video…", lambda: self.open_btn.click()),
+            )
+        else:
+            self.toast.say(
+                "There are no captions yet. Transcribe the video first.",
+                action=("Transcribe", self._on_transcribe_requested),
+            )
 
     def bumper_path(self, which: str) -> str:
         """The intro or outro clip to join to renders; '' for none."""
@@ -1682,7 +1697,7 @@ class MainWindow(QMainWindow):
         self.caption_panel.commit_active_editor()
         self.project.segments = list(self.caption_panel.segments)
         if not self.project.video_path:
-            QMessageBox.information(self, "Publish", "Load a video first.")
+            self._say_what_is_missing()
             return
         render = self._last_render
         video = render.get("proof") or render.get("video") or ""
@@ -1737,7 +1752,7 @@ class MainWindow(QMainWindow):
     def _publish_failed(self, message: str) -> None:
         self.progress_bar.setVisible(False)
         self.status.clearMessage()
-        QMessageBox.warning(self, "Publish to Portal", message)
+        self.toast.say_error(f"The video was not published: {message}")
 
     def _on_import_from_portal(self) -> None:
         self.caption_panel.commit_active_editor()
@@ -1746,11 +1761,9 @@ class MainWindow(QMainWindow):
             QSettings().value(self._portal_key()) if self.project.video_path else None
         )
         if portal is None or not video_id:
-            QMessageBox.information(
-                self,
-                "Import from Portal",
+            self.toast.say(
                 "Publish this video to the portal first; its reviewed captions "
-                "come back from there.",
+                "come back from there."
             )
             return
         self.status.showMessage("Fetching captions from the portal…")
@@ -1761,7 +1774,9 @@ class MainWindow(QMainWindow):
             except (PortalError, OSError, ValueError) as err:
                 message = str(err)
                 self._in_gui(
-                    lambda: QMessageBox.warning(self, "Import from Portal", message)
+                    lambda: self.toast.say_error(
+                        f"Could not get the captions from the portal: {message}"
+                    )
                 )
                 return
             self._in_gui(lambda: self.import_review_data(data))
@@ -1778,21 +1793,17 @@ class MainWindow(QMainWindow):
                 return
         source_file = self.player.media_player.source().toLocalFile()
         if not source_file:
-            QMessageBox.information(self, "Render Video", "Please load a video first.")
+            self._say_what_is_missing()
             return
         if media.has_video(source_file) is False:
-            QMessageBox.information(
-                self,
-                "Render Video",
+            self.toast.say(
                 "This is an audio file, so there is no picture to put captions on. "
-                "B-roll Reel… makes a video from it.",
+                "B-roll Reel… makes a video from it."
             )
             return
 
         if not self.project.segments:
-            QMessageBox.information(
-                self, "Render Video", "No caption segments available to render."
-            )
+            self._say_what_is_missing()
             return
 
         # Whatever the editor has been previewing all along.
@@ -1864,7 +1875,9 @@ class MainWindow(QMainWindow):
                 self._in_gui(lambda: self.render_btn.setText("Render"))
                 self._in_gui(lambda: self.progress_bar.setVisible(False))
                 self._in_gui(
-                    lambda msg=err_msg: QMessageBox.warning(self, "Render Error", msg),
+                    lambda msg=err_msg: self.toast.say_error(
+                        f"The video was not rendered: {msg}"
+                    ),
                 )
 
         fut.add_done_callback(on_done)
@@ -2101,9 +2114,7 @@ class MainWindow(QMainWindow):
         entries = self._whats_new_entries()
         current = whatsnew.current_version(entries)
         if current is None:
-            QMessageBox.information(
-                self, "What's New", "No changelog is bundled with this build."
-            )
+            self.toast.say("This build has no release notes.")
             return
         self._open_whats_new(current, entries)
         QSettings().setValue(whatsnew.QSETTINGS_KEY, current)
@@ -2207,9 +2218,7 @@ class MainWindow(QMainWindow):
 
     def _on_auto_place_requested(self) -> None:
         if not self.project.segments:
-            QMessageBox.information(
-                self, "Auto Dodge", "No caption segments available to position."
-            )
+            self._say_what_is_missing()
             return
 
         source_file = self.player.media_player.source().toLocalFile()
@@ -2277,8 +2286,8 @@ class MainWindow(QMainWindow):
                 err_msg = str(err)
                 self._in_gui(lambda: self.progress_bar.setVisible(False))
                 self._in_gui(
-                    lambda msg=err_msg: QMessageBox.warning(
-                        self, "Auto Dodge Error", msg
+                    lambda msg=err_msg: self.toast.say_error(
+                        f"The captions were not moved: {msg}"
                     ),
                 )
 
@@ -2308,7 +2317,7 @@ class MainWindow(QMainWindow):
     def _on_transcribe_requested(self) -> None:
         source_file = self.player.media_player.source().toLocalFile()
         if not source_file:
-            QMessageBox.information(self, "Transcribe", "Please load a video first.")
+            self._say_what_is_missing()
             return
 
         # A long episode is transcribed a part at a time, between the I and O marks.
@@ -2318,8 +2327,8 @@ class MainWindow(QMainWindow):
             self.timeline.trim_end_ms,
         )
         if plan.kind == "ask":
-            QMessageBox.information(
-                self, "Transcribe", transcribe_range.ask_text(plan.duration_ms)
+            self.toast.say(
+                transcribe_range.ask_text(plan.duration_ms), duration_ms=20000
             )
             return
 
@@ -2410,8 +2419,8 @@ class MainWindow(QMainWindow):
                 err_msg = str(err)
                 self._in_gui(lambda: self.progress_bar.setVisible(False))
                 self._in_gui(
-                    lambda msg=err_msg: QMessageBox.warning(
-                        self, "Transcription Error", msg
+                    lambda msg=err_msg: self.toast.say_error(
+                        f"The speech was not transcribed: {msg}"
                     ),
                 )
 
@@ -2525,17 +2534,17 @@ class MainWindow(QMainWindow):
 
     def load_video(self, file_path: str) -> None:
         if self._broll_cancel is not None:
-            QMessageBox.information(
-                self,
-                "B-roll",
-                "Cancel the current B-roll build before opening another source.",
+            self.toast.say(
+                "A B-roll reel is being made. Cancel it to open another video.",
+                action=("Cancel B-roll", self._cancel_broll),
             )
             return
         if not self._confirm_unsaved():
             return
         if not Path(file_path).is_file():
-            QMessageBox.warning(
-                self, "Open source", "The selected source no longer exists."
+            self.toast.say_error(
+                f"{Path(file_path).name} is not there any more. "
+                "It may have been moved or deleted."
             )
             return
         self._history_loading = True
@@ -2653,7 +2662,7 @@ class MainWindow(QMainWindow):
 
                 def reset_err(msg=err_msg):
                     self.thumb_btn.setEnabled(True)
-                    QMessageBox.warning(self, "Thumbnail", msg)
+                    self.toast.say_error(f"Could not get the frame: {msg}")
 
                 self._in_gui(reset_err)
 
@@ -2688,7 +2697,7 @@ class MainWindow(QMainWindow):
 
     def _suggest_failed(self, message: str) -> None:
         self.thumbnail_panel.set_scanning(False)
-        QMessageBox.warning(self, "Frame suggestions", message)
+        self.toast.say_error(f"Could not look for frames: {message}")
 
     def _on_thumbnail_changed(self) -> None:
         self.project.thumbnail = self.thumbnail_panel.state()
@@ -2722,7 +2731,7 @@ class MainWindow(QMainWindow):
         if image.save(path, "PNG"):
             self.status.showMessage(f"Thumbnail saved: {Path(path).name}", 4000)
         else:
-            QMessageBox.warning(self, "Thumbnail", f"Could not write {path}")
+            self.toast.say_error(f"The thumbnail was not saved to {path}.")
 
     def closeEvent(self, event) -> None:
         if not self._confirm_unsaved():

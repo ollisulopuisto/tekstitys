@@ -128,7 +128,7 @@ def test_a_toast_stays_inside_its_window_and_shows_what_it_holds(host, width, wo
 
 
 def test_a_long_error_can_be_copied_whole(host, qapp):
-    message = "ffmpeg: " + "invalid data " * 300
+    message = "ffmpeg:" + " invalid data" * 300
     toast = Toast(host)
     toast.say_error(message)
     assert len(toast.text()) < len(message)
