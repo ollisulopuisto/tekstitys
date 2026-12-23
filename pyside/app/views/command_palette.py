@@ -31,7 +31,7 @@ from app.views.caption_panel import format_timestamp
 
 # Rows with an Option+N chord (Enter takes row 1 until the selection moves).
 MAX_ROWS = 9
-# Rows listed at all; the ones past MAX_ROWS are reached with Up/Down.
+# Cues listed at most; the rows past MAX_ROWS are reached with Up/Down.
 MAX_RESULTS = 50
 # Cues shown before anything is typed, so the actions stay in view.
 IDLE_CUES = 3
@@ -135,7 +135,8 @@ def build_rows(
     ]
     # A name that matches beats a hint that does (the sort keeps the rest as is).
     acts.sort(key=lambda r: not matches(query, r.label))
-    return (cues + acts)[:MAX_RESULTS]
+    # Only cues are capped: the commands are few, and must stay reachable.
+    return cues + acts
 
 
 def option_digit(key: int, text: str) -> int | None:
