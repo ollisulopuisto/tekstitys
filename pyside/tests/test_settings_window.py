@@ -1,0 +1,315 @@
+"""Settings is Selkeä's window of panes: one topic at a time, beside the work,
+and every change holds at once."""
+
+import threading
+from concurrent.futures import Future
+
+import pytest
+from PySide6.QtCore import QPoint, QSettings, Qt
+from PySide6.QtWidgets import (
+    QCheckBox,
+    QComboBox,
+    QLabel,
+    QLineEdit,
+    QPushButton,
+    QRadioButton,
+    QScrollArea,
+    QSpinBox,
+)
+
+from app import labels
+from app.models.captions import DEFAULT_MAX_CAPTION_WORDS
+from app.portal_client import PortalError
+from app.views.main_window import MainWindow
+from app.views.settings_window import SettingsWindow
+
+PANES = ["General", "Transcription", "Accounts"]
+
+
+class FakeCore:
+    """Answers at once, unless the test holds the future."""
+
+    def __init__(self, **answers):
+        self.answers = {"checkOrukeetInstalled": True, "checkWhisperModel": True}
+        self.answers.update(answers)
+        self.calls = []
+
+    def call(self, method, params):
+        self.calls.append((method, params))
+        answer = self.answers.get(method)
+        if isinstance(answer, Future):
+            return answer
+        future = Future()
+        if isinstance(answer, Exception):
+            future.set_exception(answer)
+        else:
+            future.set_result(answer)
+        return future
+
+
+class FakeUpdater:
+    def __init__(self, automatic=True):
+        self.value = automatic
+
+    def automatic(self):
+        return self.value
+
+    def set_automatic(self, on):
+        self.value = on
+
+
+@pytest.fixture
+def make(qtbot):
+    def build(core=None, updater=None):
+        window = SettingsWindow(core or FakeCore(), updater=updater or FakeUpdater())
+        qtbot.addWidget(window)
+        return window
+
+    return build
+
+
+def test_the_panes_are_topics_in_selkeas_order(make):
+    window = make()
+    assert [b.text() for b in window.pane_buttons] == PANES
+
+
+def test_one_pane_shows_and_names_the_window(make, monkeypatch):
+    monkeypatch.setattr(labels, "on_mac", lambda: True)
+    window = make()
+    window.show()
+    for name in PANES:
+        window.open_pane(name)
+        assert [n for n in PANES if window.panes[n].isVisible()] == [name]
+        assert window.windowTitle() == name
+        assert [b.text() for b in window.pane_buttons if b.isChecked()] == [name]
+    monkeypatch.setattr(labels, "on_mac", lambda: False)
+    window.open_pane("General")
+    assert window.windowTitle() == "Settings – General"
+
+
+def test_settings_stays_beside_the_work_and_has_nothing_to_confirm(make):
+    window = make()
+    window.open_pane("General")
+    assert window.isVisible() and not window.isModal()
+    texts = {b.text().strip("&").lower() for b in window.findChildren(QPushButton)}
+    assert not texts & {"ok", "apply", "cancel", "save", "close"}
+
+
+def test_settings_reopens_on_the_last_pane(make):
+    make().open_pane("Accounts")
+    window = make()
+    window.open_pane()
+    assert window.windowTitle().endswith("Accounts")
+
+
+def test_keys_choose_a_pane(make, qtbot):
+    window = make()
+    window.open_pane("General")
+    qtbot.keyClick(window, Qt.Key.Key_3, Qt.KeyboardModifier.ControlModifier)
+    assert window.windowTitle().endswith("Accounts")
+    window.pane_buttons[2].setFocus()
+    qtbot.keyClick(window.pane_buttons[2], Qt.Key.Key_Left)
+    assert window.windowTitle().endswith("Transcription")
+
+
+FIELDS = (QCheckBox, QRadioButton, QComboBox, QLineEdit, QSpinBox)
+
+
+def _shown(window, kinds):
+    return [
+        w
+        for kind in kinds
+        for w in window.findChildren(kind)
+        if w.isVisible() and not isinstance(w.parentWidget(), QSpinBox)
+    ]
+
+
+@pytest.mark.parametrize("name", PANES)
+def test_every_field_starts_on_the_same_line(make, name):
+    window = make()
+    window.open_pane(name)
+    lefts = {w.mapTo(window, QPoint(0, 0)).x() for w in _shown(window, FIELDS)}
+    assert len(lefts) == 1, lefts
+
+
+@pytest.mark.parametrize("name", PANES)
+def test_the_window_fits_its_pane_and_cuts_nothing(make, name):
+    long = "The model could not be read from the disk. " * 6
+    failing = FakeCore(
+        checkOrukeetInstalled=RuntimeError(long), checkWhisperModel=RuntimeError(long)
+    )
+    for core in (FakeCore(), failing):
+        window = make(core)
+        window.open_pane(name)
+        assert not window.findChildren(QScrollArea)
+        assert window.width() == 640 and window.height() <= 560
+        for w in _shown(window, (*FIELDS, QPushButton, QLabel)):
+            corner = w.mapTo(window, w.rect().bottomRight())
+            assert window.rect().contains(corner), w
+        for label in _shown(window, (QLabel,)):
+            if label.wordWrap():
+                assert label.height() >= label.heightForWidth(label.width()), (
+                    label.text()
+                )
+
+
+def test_words_per_caption_holds_at_once(make):
+    window = make()
+    assert window.max_words.value() == DEFAULT_MAX_CAPTION_WORDS
+    assert (window.max_words.minimum(), window.max_words.maximum()) == (2, 20)
+    window.max_words.setValue(9)
+    assert QSettings().value("transcription/max_caption_words", type=int) == 9
+    assert make().max_words.value() == 9
+
+
+def test_the_update_check_can_be_turned_off(make):
+    updater = FakeUpdater(True)
+    window = make(updater=updater)
+    assert window.auto_update.isChecked()
+    window.auto_update.click()
+    assert updater.value is False
+
+
+def test_a_copy_that_cannot_update_says_so(make):
+    window = make(updater=FakeUpdater(None))
+    window.open_pane("General")
+    assert not window.auto_update.isEnabled()
+    assert "cannot update itself" in window.update_help.text()
+
+
+def test_a_model_is_downloaded_where_it_is_chosen(make):
+    core = FakeCore(checkWhisperModel=False, downloadWhisperModel=None)
+    window = make(core)
+    window.whisper_model.setCurrentText("small")
+    assert QSettings().value("transcription/whisper_model") == "small"
+    assert "not downloaded" in window.whisper_status.text()
+    window.whisper_button.click()
+    assert ("downloadWhisperModel", {"model": "small"}) in core.calls
+    assert "ready" in window.whisper_status.text()
+
+
+def test_an_answer_for_another_model_is_not_shown(make):
+    """Answers come in any order; the one for a model no longer chosen is late."""
+    slow = Future()
+    core = FakeCore(checkWhisperModel=slow)
+    window = make(core)
+    core.answers["checkWhisperModel"] = False
+    window.whisper_model.setCurrentText("large")
+    shown = window.whisper_status.text()
+    assert "large" in shown
+    slow.set_result(True)
+    assert window.whisper_status.text() == shown
+
+
+def test_an_answer_from_another_thread_reaches_the_window(make, qtbot):
+    pending = Future()
+    window = make(FakeCore(checkOrukeetInstalled=pending))
+    threading.Thread(target=lambda: pending.set_result(False)).start()
+    qtbot.waitUntil(lambda: "not downloaded" in window.orukeet_status.text())
+
+
+def test_an_answer_after_the_window_is_gone_does_no_harm(qtbot):
+    import shiboken6
+
+    pending = Future()
+    window = SettingsWindow(
+        FakeCore(checkOrukeetInstalled=pending), updater=FakeUpdater()
+    )
+    shiboken6.delete(window)
+    pending.set_result(True)
+    assert pending.exception() is None
+
+
+def test_the_portal_is_kept_as_it_is_typed(make, qtbot):
+    window = make()
+    window.open_pane("Accounts")
+    qtbot.keyClicks(window.portal_url, "https://review.example.com ")
+    qtbot.keyClicks(window.portal_token, "secret")
+    assert QSettings().value("portal/url") == "https://review.example.com"
+    assert QSettings().value("portal/token") == "secret"
+    assert window.portal_token.echoMode() == QLineEdit.EchoMode.Password
+
+
+def test_the_portal_connection_can_be_tested(make, qtbot, monkeypatch):
+    from app.views import settings_window as module
+
+    answers = [lambda: [{"title": "A"}], PortalError("wrong token")]
+
+    class FakePortal:
+        def __init__(self, *_args, **_kwargs):
+            pass
+
+        def series(self):
+            answer = answers.pop(0)
+            if isinstance(answer, Exception):
+                raise answer
+            return answer()
+
+    monkeypatch.setattr(module, "Portal", FakePortal)
+    window = make()
+    window.open_pane("Accounts")
+    assert not window.portal_button.isEnabled()
+    window.portal_url.setText("https://review.example.com")
+    window.portal_token.setText("secret")
+    window.portal_button.click()
+    qtbot.waitUntil(lambda: "Connected" in window.portal_status.text())
+    window.portal_button.click()
+    qtbot.waitUntil(lambda: "wrong token" in window.portal_status.text())
+
+
+# In the main window
+
+
+@pytest.fixture
+def main(qtbot):
+    window = MainWindow()
+    qtbot.addWidget(window)
+    window.show()
+    return window
+
+
+def _menu_item(window, command_id):
+    return next(a for a in window._menu_actions if a.objectName() == command_id)
+
+
+def test_the_menu_opens_one_settings_window(main):
+    _menu_item(main, "settings").trigger()
+    first = main.settings_window
+    assert first.isVisible() and not first.isModal()
+    first.close()
+    _menu_item(main, "settings").trigger()
+    assert main.settings_window is first and first.isVisible()
+
+
+def test_the_panels_gear_opens_the_transcription_pane(main):
+    main.caption_panel.btn_orukeet_settings.click()
+    assert main.settings_window.windowTitle().endswith("Transcription")
+
+
+def test_the_speech_engine_is_one_setting_in_two_places(main):
+    main.open_settings("Transcription")
+    settings, combo = (
+        main.settings_window,
+        main.caption_panel.combo_transcription_backend,
+    )
+    settings.engines["whisper"].click()
+    assert combo.currentData() == "whisper"
+    assert QSettings().value("transcription/backend") == "whisper"
+    combo.setCurrentIndex(combo.findData("orukeet"))
+    assert settings.engines["orukeet"].isChecked()
+
+
+def test_publishing_without_a_portal_leads_to_accounts(main, tmp_path):
+    from app.models.project import VideoMetadata
+
+    main.project.video = VideoMetadata(path=str(tmp_path / "a.mp4"))
+    main._on_publish_to_portal()
+    assert "portal" in main.toast.text()
+    main.toast.action_button.click()
+    assert main.settings_window.windowTitle().endswith("Accounts")
+
+
+def test_settings_closes_with_the_app(main):
+    main.open_settings()
+    main.close()
+    assert not main.settings_window.isVisible()

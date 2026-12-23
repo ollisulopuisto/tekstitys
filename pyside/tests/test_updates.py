@@ -29,6 +29,17 @@ class FakeController:
     def checkForUpdates_(self, sender):
         self.checks += 1
 
+    def updater(self):
+        return self
+
+    on = True
+
+    def automaticallyChecksForUpdates(self):
+        return self.on
+
+    def setAutomaticallyChecksForUpdates_(self, on):
+        self.on = on
+
 
 def test_no_updates_without_a_configured_bundle(tmp_path):
     # A dev checkout and a bundle with only half the keys both stay silent.
@@ -64,6 +75,23 @@ def test_updater_starts_sparkle_and_checks_on_request(tmp_path):
     assert len(FakeController.instances) == 1
     assert FakeController.instances[0].started is True
     assert FakeController.instances[0].checks == 1
+
+
+def test_the_daily_check_is_sparkles_own_setting(tmp_path):
+    (tmp_path / "Contents/Frameworks/Sparkle.framework").mkdir(parents=True)
+    import plistlib
+
+    (tmp_path / "Contents/Info.plist").write_bytes(
+        plistlib.dumps({"SUFeedURL": "https://x/a.xml", "SUPublicEDKey": "abc"})
+    )
+    updater = updates.Updater(bundle=tmp_path, loader=lambda _: FakeController)
+    assert updater.automatic() is True
+    updater.set_automatic(False)
+    assert updater.automatic() is False
+    # A copy with no Sparkle has no such setting.
+    nothing = updates.Updater(bundle=None)
+    nothing.set_automatic(True)
+    assert nothing.automatic() is None
 
 
 def test_a_sparkle_that_fails_to_load_turns_updates_off(tmp_path):
