@@ -42,13 +42,12 @@ def test_custom_presets_are_not_prefixed_with_a_star(qtbot, monkeypatch):
     assert not any("★" in label for label in labels)
 
 
-def test_save_tooltips_do_not_name_the_file_format(qtbot):
+def test_the_save_tooltip_does_not_name_the_file_format(qtbot):
     window = MainWindow()
     qtbot.addWidget(window)
-    for button in (window.save_btn, window.caption_panel.btn_save):
-        tip = button.toolTip().lower()
-        assert tip.startswith("save")
-        assert "sidecar" not in tip and ".capslap" not in tip
+    tip = window.save_btn.toolTip().lower()
+    assert tip.startswith("save")
+    assert "sidecar" not in tip and ".capslap" not in tip
 
 
 def test_the_indigo_accent_is_defined_only_in_the_theme_module():

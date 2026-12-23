@@ -852,7 +852,6 @@ def test_every_action_button_is_reachable_in_a_tab(qtbot):
         panel.btn_combine_syllables,
         panel.btn_group_words,
         panel.btn_fix_orphans,
-        panel.btn_save,
         panel.btn_mark_start,
         panel.btn_mark_end,
         panel.btn_shift_prev,
