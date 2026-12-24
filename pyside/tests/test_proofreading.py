@@ -1,3 +1,5 @@
+import threading
+import time
 from types import SimpleNamespace
 
 import pytest
@@ -197,3 +199,49 @@ def test_new_findings_are_counted_under_the_table(qtbot):
     panel.proofreader.rows = ((found, found),)
     panel.proofreader.changed.emit()
     assert "2 grammar" in panel.strip_label.text()
+
+
+def test_an_outdated_check_stops(monkeypatch):
+    seen = []
+    monkeypatch.setattr(p, "_check", lambda text, style: seen.append(text) or ())
+    cues = tuple(p.Cue(f"sana {i}") for i in range(50))
+    assert p.check_snapshot(cues, "errors", stopped=lambda: len(seen) >= 3) is None
+    assert len(seen) == 3
+
+
+def test_a_new_request_stops_the_check_before_it(qtbot, monkeypatch):
+    """The next one waited until all of the old one was done."""
+    first = threading.Event()
+
+    def check(text, style):
+        first.set()
+        time.sleep(0.02)
+        return ()
+
+    monkeypatch.setattr(p, "_check", check)
+    proofreader = Proofreader()
+    proofreader.request(tuple(p.Cue(f"old {i}") for i in range(500)), "errors")
+    qtbot.waitUntil(first.is_set)
+    proofreader.request((p.Cue("new"),), "errors")
+    with qtbot.waitSignal(
+        proofreader.changed,
+        timeout=3000,
+        check_params_cb=lambda: len(proofreader.rows) == 1,
+    ):
+        pass
+
+
+def test_a_word_is_looked_up_once(monkeypatch):
+    """Suggestions for a word Voikko does not know take 15 ms each time, which in
+    a one-hour English video added up to 23 s."""
+    from punakyna import backend_voikko
+
+    voikko = backend_voikko.get_voikko()
+    asked = []
+    real = voikko.suggest
+    monkeypatch.setattr(voikko, "suggest", lambda w: asked.append(w) or real(w))
+    p.dictionary.cache_clear()
+    p._check.cache_clear()
+    p.check_snapshot(tuple(p.Cue(f"qwertyx {i}") for i in range(5)), "errors")
+    p.dictionary.cache_clear()
+    assert asked == ["qwertyx"]

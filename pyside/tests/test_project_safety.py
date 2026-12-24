@@ -24,6 +24,37 @@ def test_uncapped_branches_and_snapshot_isolation():
     assert history.current == 0
 
 
+def test_an_edit_adds_only_what_it_changed_to_the_history():
+    """Every step kept a copy of the whole project: about 4 MB for one word in a
+    one-hour video, so a day of editing filled the memory."""
+
+    def project(texts):
+        return {"segments": [{"text": t, "words": [{"text": t}]} for t in texts]}
+
+    texts = [f"caption {i}" for i in range(500)]
+    history = History(project(texts))
+    kept = {id(s) for s in history.nodes[0].value["segments"]}
+    for edit in (
+        lambda: texts.__setitem__(250, "changed"),
+        lambda: texts.insert(3, "new"),
+        lambda: texts.pop(400),
+        lambda: texts.reverse(),
+    ):
+        edit()
+        history.record(project(texts))
+        segments = history.nodes[history.current].value["segments"]
+        assert [s["text"] for s in segments] == texts
+        assert len({id(s) for s in segments} - kept) <= 1
+        kept |= {id(s) for s in segments}
+
+
+def test_what_the_history_gives_back_can_be_changed_without_changing_it():
+    history = History({"segments": [{"text": "a"}, {"text": "b"}]})
+    history.record({"segments": [{"text": "a"}, {"text": "c"}]})
+    history.undo()["segments"][0]["text"] = "spoiled"
+    assert history.redo()["segments"][0]["text"] == "a"
+
+
 def test_atomic_save_failure_preserves_original(tmp_path, monkeypatch):
     target = tmp_path / "video.capslap.json"
     target.write_text("last good save")
