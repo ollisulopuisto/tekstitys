@@ -3,6 +3,7 @@ name = "tekstitys"
 version = "0.1.0"
 description = "Snappy, native video captioning and AI transcription desktop app"
 readme = "README.md"
+license = "MIT"
 authors = [
     { name = "Olli Sulopuisto", email = "1051255+ollisulopuisto@users.noreply.github.com" }
 ]

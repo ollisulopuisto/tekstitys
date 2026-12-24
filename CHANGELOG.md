@@ -7,6 +7,10 @@ and this project adheres to [Calendar Versioning](https://calver.org/) (`vYY.MM.
 
 ## [Unreleased]
 
+### Added
+- A licence: Tekstitys is under the MIT License. About credits CapSlap, the
+  project it is based on.
+
 ## [v26.12.24.2] - 2026-12-24
 
 ### Security

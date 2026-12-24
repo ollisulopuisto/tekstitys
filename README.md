@@ -154,3 +154,12 @@ starts or renders correctly. Smoke-test the bundled core and media tools too.
 - [Review page](review/README.md)
 - [Review portal](portal/README.md)
 - [Changelog](CHANGELOG.md)
+
+## License
+
+Tekstitys is under the [MIT License](LICENSE). It began as a fork of
+[CapSlap](https://github.com/riseandignite/capslap) by Nikita Kryzhanouski and
+the CapSlap contributors, also under the MIT License.
+
+Third-party parts keep their own licences, among them the bundled fonts, ffmpeg,
+whisper.cpp, Voikko and Qt.
