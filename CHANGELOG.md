@@ -10,6 +10,12 @@ and this project adheres to [Calendar Versioning](https://calver.org/) (`vYY.MM.
 ### Added
 - A licence: Tekstitys is under the MIT License. About credits CapSlap, the
   project it is based on.
+- The licences of the bundled fonts come with the app.
+
+### Changed
+- Komika Axis and THE BOLD FONT are no longer in the app, as their licences did
+  not clearly allow it. Saved styles and projects that used them now use Bangers
+  and Montserrat Black, and the karaoke style uses Bangers.
 
 ## [v26.12.24.2] - 2026-12-24
 

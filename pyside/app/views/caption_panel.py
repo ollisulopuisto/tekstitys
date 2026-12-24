@@ -686,7 +686,7 @@ class CaptionPanelWidget(QWidget):
         self.combo_font = QComboBox()
         self.combo_font.setVisible(False)
         avail_fonts = init_app_fonts()
-        for f in avail_fonts or ["Montserrat", "Komika Axis", "Roboto"]:
+        for f in avail_fonts or ["Montserrat", "Bangers", "Roboto"]:
             self.combo_font.addItem(f, f)
         self.combo_font.currentIndexChanged.connect(self._on_style_field_changed)
         row_font.addWidget(self.combo_font)
@@ -697,7 +697,7 @@ class CaptionPanelWidget(QWidget):
         row_size.addWidget(QLabel("Size:"))
         self.lbl_font_size = QLabel(f"{self.current_style.font_size} px")
         self.slider_font_size = QSlider(Qt.Orientation.Horizontal)
-        self.slider_font_size.setRange(24, 96)
+        self.slider_font_size.setRange(24, 124)
         self.slider_font_size.setValue(self.current_style.font_size)
         self.slider_font_size.valueChanged.connect(self._on_font_size_changed)
         row_size.addWidget(self.slider_font_size, stretch=1)

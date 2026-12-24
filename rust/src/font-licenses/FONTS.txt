@@ -1,0 +1,106 @@
+The fonts Tekstitys ships: the copyright notice of each, and its licence, whose
+text is in the file named.
+
+Bangers Regular.ttf
+  Copyright 2010 The Bangers Project Authors (https://github.com/googlefonts/bangers)
+  Licence: OFL-1.1.txt
+
+Kanit Bold.ttf
+  Copyright 2020 The Kanit Project Authors (https://github.com/cadsondemak/kanit)
+  Licence: OFL-1.1.txt
+
+Montserrat Black.ttf
+  Copyright 2011 The Montserrat Project Authors (https://github.com/JulietaUla/Montserrat)
+  Licence: OFL-1.1.txt
+
+Oswald Bold.ttf
+  Copyright 2016 The Oswald Project Authors (https://github.com/googlefonts/OswaldFont)
+  Licence: OFL-1.1.txt
+
+Poppins Black.ttf
+  Copyright 2020 The Poppins Project Authors (https://github.com/itfoundry/Poppins)
+  Licence: OFL-1.1.txt
+
+Roboto Bold.ttf
+  Copyright 2011 The Roboto Project Authors (https://github.com/googlefonts/roboto-classic)
+  Licence: OFL-1.1.txt
+
+WorkSans Bold.ttf
+  Copyright 2019 The Work Sans Project Authors (https://github.com/weiweihuanghuang/Work-Sans)
+  Licence: OFL-1.1.txt
+
+amatic-sc-v28-latin-700.ttf
+  Copyright 2015 The Amatic SC Project Authors (https://github.com/googlefonts/AmaticSC)
+  Licence: OFL-1.1.txt
+
+anton-v27-latin-regular.ttf
+  Copyright 2020 The Anton Project Authors (https://github.com/googlefonts/AntonFont.git)
+  Licence: OFL-1.1.txt
+
+bebas-neue-v16-latin-regular.ttf
+  Copyright 2019 The Bebas Neue Project Authors (https://github.com/dharmatype/Bebas-Neue)
+  Licence: OFL-1.1.txt
+
+bodoni-moda-v28-latin-700.ttf
+  Copyright 2020 The Bodoni Moda Project Authors (https://github.com/indestructible-type/Bodoni)
+  Licence: OFL-1.1.txt
+
+caveat-brush-v12-latin-regular.ttf
+  Copyright 2015 Google Inc. All Rights Reserved.
+  Licence: OFL-1.1.txt
+
+chewy-v18-latin-regular.ttf
+  Copyright (c) 2010 by Font Diner, Inc DBA Sideshow. All rights reserved.
+  Licence: Apache-2.0.txt
+
+cinzel-v26-latin-700.ttf
+  Copyright 2020 The Cinzel Project Authors (https://github.com/NDISCOVER/Cinzel)
+  Licence: OFL-1.1.txt
+
+comic-neue-v9-latin-700.ttf
+  Copyright 2014 The Comic Neue Project Authors (https://github.com/crozynski/comicneue)
+  Licence: OFL-1.1.txt
+
+fredoka-v17-latin-600.ttf
+  Copyright 2016 The Fredoka Project Authors (https://github.com/hafontia/Fredoka-One)
+  Licence: OFL-1.1.txt
+
+lato-v25-latin-900.ttf
+  Copyright (c) 2010-2011 by tyPoland Lukasz Dziedzic with Reserved Font Name "Lato". Licensed under the SIL Open Font License, Version 1.1.
+  Licence: OFL-1.1.txt
+
+lilita-one-v17-latin-regular.ttf
+  Copyright (c) 2011 Juan Montoreano (juan@remolacha.biz), with Reserved Font Names "Lilita One"
+  Licence: OFL-1.1.txt
+
+lora-v37-latin-700.ttf
+  Copyright 2011 The Lora Project Authors (https://github.com/cyrealtype/Lora-Cyrillic), with Reserved Font Name "Lora".
+  Licence: OFL-1.1.txt
+
+luckiest-guy-v25-latin-regular.ttf
+  Copyright (c) 2010 by Brian J. Bonislawsky DBA Astigmatic (AOETI). All rights reserved. Available under the Apache 2.0 licence. http://www.apache.org/licenses/LICENSE-2.0.html
+  Licence: Apache-2.0.txt
+
+merriweather-v33-latin-900.ttf
+  Copyright 2024 The Merriweather Project Authors (https://github.com/EbenSorkin/Merriweather4) with Reserved Font Name "Merriweather".
+  Licence: OFL-1.1.txt
+
+pacifico-v23-latin-regular.ttf
+  Copyright 2018 The Pacifico Project Authors (https://github.com/googlefonts/Pacifico)
+  Licence: OFL-1.1.txt
+
+patrick-hand-v25-latin-regular.ttf
+  Copyright (c) 2012 Patrick Wagesreiter (mail@patrickwagesreiter.at)
+  Licence: OFL-1.1.txt
+
+permanent-marker-v16-latin-regular.ttf
+  Copyright (c) 2010 by Font Diner, Inc. All rights reserved.
+  Licence: Apache-2.0.txt
+
+playfair-display-v40-latin-700.ttf
+  Copyright 2017 The Playfair Display Project Authors (https://github.com/clauseggers/Playfair-Display), with Reserved Font Name "Playfair Display".
+  Licence: OFL-1.1.txt
+
+raleway-v37-latin-900.ttf
+  Copyright 2010 The Raleway Project Authors (impallari@gmail.com), with Reserved Font Name "Raleway".
+  Licence: OFL-1.1.txt

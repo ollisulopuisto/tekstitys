@@ -49,6 +49,7 @@ datas = [
     (str(repo_root / "CHANGELOG.md"), "pyside"),
     # CapSlap's licence asks that its notice go with every copy.
     (str(repo_root / "LICENSE"), "licenses"),
+    (str(rust_dir / "src" / "font-licenses"), "licenses/fonts"),
 ]
 binaries = [
     (str(rust_dir / "target" / "release" / "core"), "rust/target/release"),
