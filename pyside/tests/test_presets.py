@@ -10,7 +10,7 @@ def test_preset_manager_save_and_load(tmp_path):
     assert manager.list_presets() == []
 
     style = CaptionStyle(
-        font_name="Komika Axis",
+        font_name="Bangers",
         font_size=72,
         text_color="#00FFCC",
         highlight_color="#FF00FF",
@@ -26,7 +26,7 @@ def test_preset_manager_save_and_load(tmp_path):
     manager2 = PresetManager(storage_path=preset_file)
     loaded_style = manager2.get_preset("Herrasmieshakkerit")
     assert loaded_style is not None
-    assert loaded_style.font_name == "Komika Axis"
+    assert loaded_style.font_name == "Bangers"
     assert loaded_style.font_size == 72
     assert loaded_style.text_color == "#00FFCC"
     assert loaded_style.highlight_color == "#FF00FF"
@@ -53,13 +53,13 @@ def test_preset_manager_default_style(tmp_path):
 
     assert manager.get_default_style() is None
 
-    style = CaptionStyle(font_name="THE BOLD FONT", font_size=80)
+    style = CaptionStyle(font_name="Anton", font_size=80)
     manager.save_default_style(style)
 
     manager2 = PresetManager(storage_path=preset_file)
     default_style = manager2.get_default_style()
     assert default_style is not None
-    assert default_style.font_name == "THE BOLD FONT"
+    assert default_style.font_name == "Anton"
     assert default_style.font_size == 80
 
 

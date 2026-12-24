@@ -19,7 +19,7 @@ def test_caption_style_presets():
 
     karaoke_style = STYLE_PRESETS["karaoke"]
     assert karaoke_style.karaoke is True
-    assert "Komika" in karaoke_style.font_name
+    assert "Bangers" in karaoke_style.font_name
 
 
 def test_caption_style_roundtrip():
