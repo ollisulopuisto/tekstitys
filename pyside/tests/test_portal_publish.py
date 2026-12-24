@@ -9,6 +9,7 @@ import pytest
 
 from app.models.captions import CaptionSegment
 from app.portal_client import Portal, PortalError
+from app.services import secret_store
 from app.views.main_window import MainWindow
 
 TOKEN = "admin-token-for-tests"
@@ -138,7 +139,7 @@ def test_publish_uploads_the_render_and_the_fixes_come_back(
     from PySide6.QtCore import QSettings
 
     from app.models.project import VideoMetadata
-    from app.views.portal_dialog import TOKEN_KEY, URL_KEY
+    from app.views.portal_dialog import URL_KEY
 
     window = MainWindow()
     qtbot.addWidget(window)
@@ -150,7 +151,7 @@ def test_publish_uploads_the_render_and_the_fixes_come_back(
     proof.write_bytes(b"\x00" * (3 * 1024 * 1024 + 17))
 
     QSettings().setValue(URL_KEY, fake_portal.url)
-    QSettings().setValue(TOKEN_KEY, TOKEN)
+    secret_store.write(secret_store.PORTAL_TOKEN, TOKEN)
     window.publish_to_portal(
         Portal(fake_portal.url, TOKEN),
         {
@@ -201,10 +202,10 @@ def test_the_publish_dialog_uses_the_portal_from_settings(
     from PySide6.QtWidgets import QLineEdit
 
     from app.models.project import VideoMetadata
-    from app.views.portal_dialog import TOKEN_KEY, URL_KEY, PublishDialog
+    from app.views.portal_dialog import URL_KEY, PublishDialog
 
     QSettings().setValue(URL_KEY, fake_portal.url)
-    QSettings().setValue(TOKEN_KEY, TOKEN)
+    secret_store.write(secret_store.PORTAL_TOKEN, TOKEN)
     window = MainWindow()
     qtbot.addWidget(window)
     video = tmp_path / "talk.mp4"

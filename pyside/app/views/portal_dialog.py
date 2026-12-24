@@ -18,17 +18,22 @@ from PySide6.QtWidgets import (
 )
 
 from app.portal_client import Portal, PortalError
+from app.services import secret_store
 
 URL_KEY = "portal/url"
-TOKEN_KEY = "portal/token"
 SERIES_KEY = "portal/last_series"
 
 
 def portal_from_settings() -> Portal | None:
     settings = QSettings()
     url = str(settings.value(URL_KEY, "", type=str) or "")
-    token = str(settings.value(TOKEN_KEY, "", type=str) or "")
-    return Portal(url, token) if url and token else None
+    if not url:
+        return None
+    try:
+        token = secret_store.read(secret_store.PORTAL_TOKEN)
+    except secret_store.StoreError as err:
+        raise PortalError(f"The portal's token can't be read. {err}") from err
+    return Portal(url, token) if token else None
 
 
 class PublishDialog(QDialog):

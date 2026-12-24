@@ -7,6 +7,11 @@ and this project adheres to [Calendar Versioning](https://calver.org/) (`vYY.MM.
 
 ## [Unreleased]
 
+### Security
+- The review portal's admin token is kept in the Mac's Keychain. A token saved by
+  an earlier version moves there when the app starts, and leaves the settings
+  file.
+
 ## [v26.12.24.1] - 2026-12-24
 
 ### Added

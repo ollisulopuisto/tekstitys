@@ -204,6 +204,7 @@ jobs:
           python3 "$GITHUB_WORKSPACE/scripts/ci/verify_entitlements.py" Tekstitys.app
 
       - name: Smoke-test the signed app
+        timeout-minutes: 15 # a question from macOS would wait for ever
         # The pre-signing smoke tests above pass even when the Hardened
         # Runtime configuration breaks the helpers: only the signed binaries
         # run in dyld restricted mode. Re-run them after signing so a missing
@@ -219,6 +220,8 @@ jobs:
           pyside/dist/Tekstitys.app/Contents/MacOS/Tekstitys --proofreading-smoke
           # Sparkle.framework is in the app and loads with its signature.
           pyside/dist/Tekstitys.app/Contents/MacOS/Tekstitys --updates-smoke
+          # The Keychain answers the signed app (the portal's token is there).
+          pyside/dist/Tekstitys.app/Contents/MacOS/Tekstitys --keychain-smoke
           # whisper-cli must still find its bundled ggml dylibs when launched
           # the way the core launches it (DYLD_LIBRARY_PATH + restricted mode).
           WHISPER="pyside/dist/Tekstitys.app/Contents/Frameworks/rust/bin/whisper-cli-macos-arm64"

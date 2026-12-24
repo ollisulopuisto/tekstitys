@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (
 from app import labels
 from app.models.captions import DEFAULT_MAX_CAPTION_WORDS
 from app.portal_client import PortalError
+from app.services import secret_store
 from app.views.main_window import MainWindow
 from app.views.settings_window import SettingsWindow
 
@@ -227,7 +228,7 @@ def test_the_portal_is_kept_as_it_is_typed(make, qtbot):
     qtbot.keyClicks(window.portal_url, "https://review.example.com ")
     qtbot.keyClicks(window.portal_token, "secret")
     assert QSettings().value("portal/url") == "https://review.example.com"
-    assert QSettings().value("portal/token") == "secret"
+    assert secret_store.read(secret_store.PORTAL_TOKEN) == "secret"
     assert window.portal_token.echoMode() == QLineEdit.EchoMode.Password
 
 
