@@ -139,12 +139,20 @@ def _parse_captions(raw: bytes) -> Any:
         raise HTTPException(422, "Not JSON.") from err
 
 
+def _is_time(value: Any) -> bool:
+    """A number the review page and the app both take as milliseconds."""
+    return type(value) in (int, float) and -MAX_INT <= value <= MAX_INT
+
+
 def _check_captions(data: Any) -> str:
     """The file as it is kept: JSON that every browser and the app can read."""
     if not isinstance(data, dict) or not isinstance(data.get("segments"), list):
         raise HTTPException(422, "Not a captions file (no segments).")
-    if not all(isinstance(segment, dict) for segment in data["segments"]):
-        raise HTTPException(422, "Not a captions file (odd segments).")
+    for number, segment in enumerate(data["segments"], 1):
+        if not isinstance(segment, dict) or not (
+            _is_time(segment.get("startMs")) and _is_time(segment.get("endMs"))
+        ):
+            raise HTTPException(422, f"Caption {number} has no valid times.")
     if not isinstance(data.get("review") or {}, dict):
         raise HTTPException(422, "Not a captions file (odd review).")
     try:
