@@ -5,7 +5,7 @@ exclude = ["portal"]
 
 [tool.pytest.ini_options]
 pythonpath = ["pyside"]
-testpaths = ["pyside/tests"]
+testpaths = ["pyside/tests", "scripts/tests", "scripts/ci"]
 # Safety net, not just for CI: a couple of pytest-qt tests are known to hang
 # rather than fail (see test_main_window.py) — bound any test that does the
 # same so it shows up as a fast, visible failure instead.

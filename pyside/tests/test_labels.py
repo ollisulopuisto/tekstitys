@@ -43,3 +43,13 @@ def test_a_label_is_title_case_on_a_mac_and_sentence_case_elsewhere(monkeypatch)
     assert labels.label("fix orphans") == "Fix Orphans"
     monkeypatch.setattr(labels, "on_mac", lambda: False)
     assert labels.label("fix orphans") == "fix orphans"
+
+
+@pytest.mark.parametrize("platform, mac", [("darwin", True), ("linux", False)])
+def test_title_case_is_for_a_mac(monkeypatch, platform, mac):
+    monkeypatch.setattr(labels.sys, "platform", platform)
+    assert labels.label("fit timeline") == ("Fit Timeline" if mac else "fit timeline")
+
+
+def test_a_hyphen_or_apostrophe_does_not_start_a_new_word():
+    assert labels.title_case("what's a b-roll reel") == "What's a B-roll Reel"

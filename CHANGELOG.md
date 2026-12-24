@@ -31,6 +31,13 @@ and this project adheres to [Calendar Versioning](https://calver.org/) (`vYY.MM.
   Word move a word to the caption before or after.
 - Save is in one place, the toolbar (⌘S).
 
+### Fixed
+- Closing the app while B-roll looks for pictures no longer leaves it running
+  for up to a minute.
+- `tekstitys render-alpha` runs from the command line instead of opening a
+  window.
+- When the captioning core stops by itself, the log says why every time.
+
 ## [v26.12.23.2] - 2026-12-23
 
 ### Changed

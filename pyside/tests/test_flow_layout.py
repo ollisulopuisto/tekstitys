@@ -76,3 +76,16 @@ def test_no_button_in_the_main_window_is_clipped(qtbot, width):
                 f"but needs {needs}"
             )
     window.close()
+
+
+def test_margins_and_the_size_asked_for(qtbot):
+    layout = FlowLayout(spacing=6)
+    host, buttons = _buttons(layout, n=2, width=120)
+    qtbot.addWidget(host)
+    layout.setContentsMargins(10, 1, 20, 2)
+    assert layout.minimumSize().width() == 10 + 120 + 20
+    assert layout.sizeHint() == layout.minimumSize()
+    host.resize(400, 100)
+    host.show()
+    assert buttons[0].x() == 10
+    assert layout.geometry().width() == 400

@@ -22,3 +22,16 @@ def test_icons_carry_every_mode(qtbot):
         icon.Mode.Selected
     )
     assert icon.availableSizes(icon.Mode.Disabled)
+
+
+def test_only_the_ends_of_joined_buttons_are_rounded(qtbot):
+    from app.views.tile_buttons import segments
+
+    buttons = segments([("One", ""), ("Two", ""), ("Three", "")])
+    for button in buttons:
+        qtbot.addWidget(button)
+    rounded = [
+        {side for side in ("left", "right") if f"top-{side}-radius" in b.styleSheet()}
+        for b in buttons
+    ]
+    assert rounded == [{"left"}, set(), {"right"}]

@@ -48,9 +48,12 @@ class BundleVersionTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 bundle_version(root, {})
 
-    def test_actual_spec_passes_both_bundle_fields(self):
-        # Execute the real spec with inert packaging objects. Nothing is built,
-        # no models are imported, and no native executable is run.
+    def run_spec(self, voikko: bool) -> dict:
+        """Execute the real spec, as on a Mac, with inert packaging objects, and
+        return what it gives BUNDLE. Nothing is built, no models are imported,
+        and no native executable is run. The Finnish library is collected only
+        on a Mac at release time, so whether it is there is given here."""
+
         class Analysis:
             def __init__(self, *args, **kwargs):
                 for name in (
@@ -78,8 +81,16 @@ class BundleVersionTests(unittest.TestCase):
             "COLLECT": inert,
             "BUNDLE": lambda *args, **kwargs: bundle_calls.append(kwargs),
         }
+        is_file = Path.is_file
+
+        def collected(path):
+            if path.name == "libvoikko.1.dylib":
+                return voikko
+            return is_file(path)
+
         with (
             patch.dict(sys.modules, {"PyInstaller.utils.hooks": hooks}),
+            patch.object(Path, "is_file", collected),
             patch.object(sys, "platform", "darwin"),
             patch.dict(
                 "os.environ",
@@ -88,8 +99,16 @@ class BundleVersionTests(unittest.TestCase):
         ):
             runpy.run_path(str(ROOT / "pyside" / "tekstitys.spec"), globals_)
         self.assertEqual(len(bundle_calls), 1)
-        self.assertEqual(bundle_calls[0]["version"], "26.10.30.2")
-        plist = bundle_calls[0]["info_plist"]
+        return bundle_calls[0]
+
+    def test_a_mac_build_without_the_finnish_library_stops(self):
+        with self.assertRaisesRegex(SystemExit, "ci_collect_macos"):
+            self.run_spec(voikko=False)
+
+    def test_actual_spec_passes_both_bundle_fields(self):
+        bundle = self.run_spec(voikko=True)
+        self.assertEqual(bundle["version"], "26.10.30.2")
+        plist = bundle["info_plist"]
         self.assertEqual(plist["CFBundleShortVersionString"], "26.10.30.2")
         self.assertEqual(plist["CFBundleVersion"], "26.10.30.2")
         # macOS shows a framework's windows (Sparkle's update window) and its own

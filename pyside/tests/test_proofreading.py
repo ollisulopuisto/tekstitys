@@ -72,6 +72,13 @@ def test_deliberately_split_edge_is_not_flagged(monkeypatch):
     assert p.check_snapshot((p.Cue("pa", True),), "errors") == ((),)
 
 
+def test_a_word_left_open_by_a_hyphen_is_not_flagged_but_the_rest_is(monkeypatch):
+    # "kaup-" goes on in the next caption; "tama" before it is a plain mistake.
+    monkeypatch.setattr(p, "_check", lambda *args: (finding(0, 4), finding(5, 9)))
+    rows = p.check_snapshot((p.Cue("tama kaup-"),), "errors")
+    assert [(i.start, i.end) for i in rows[0]] == [(0, 4)]
+
+
 def test_missing_frozen_library_is_an_error(monkeypatch, tmp_path):
     monkeypatch.setattr(p.sys, "frozen", True, raising=False)
     monkeypatch.setattr(p.sys, "_MEIPASS", str(tmp_path), raising=False)
@@ -171,3 +178,22 @@ def test_hardened_typography_patterns_keep_matches():
     assert not _RE_CURRENCY.search("0" * 100000)
     assert excluded_text("hello\n   > quoted")
     assert not excluded_text("\n" * 100000)
+
+
+def test_the_bundled_library_is_set_up_before_the_first_check(monkeypatch):
+    order = []
+    monkeypatch.setattr(p, "configure_bundle", lambda: order.append("set up"))
+    monkeypatch.setattr(p, "_check", lambda *args: order.append("check") or ())
+    p.check_snapshot((p.Cue("x"),), "errors")
+    assert order == ["set up", "check"]
+
+
+def test_new_findings_are_counted_under_the_table(qtbot):
+    from app.views.caption_panel import CaptionPanelWidget
+
+    panel = CaptionPanelWidget()
+    qtbot.addWidget(panel)
+    found = p.Issue(0, 1, "why", (), "grammar")
+    panel.proofreader.rows = ((found, found),)
+    panel.proofreader.changed.emit()
+    assert "2 grammar" in panel.strip_label.text()

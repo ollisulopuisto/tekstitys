@@ -98,3 +98,17 @@ def test_preset_manager_tolerates_and_preserves_malformed_entries(tmp_path):
     manager2 = PresetManager(storage_path=preset_file)
     manager2.save_preset("leftover", CaptionStyle())
     assert manager2.delete_preset("leftover") is True
+
+
+def test_a_malformed_preset_stays_gone_once_replaced_or_deleted(tmp_path):
+    """A kept malformed entry must not come back from the file later."""
+    preset_file = tmp_path / "presets.json"
+    bad = {"fontSize": "huge"}
+    preset_file.write_text(json.dumps({"presets": {"a": bad, "b": bad}}))
+
+    manager = PresetManager(storage_path=preset_file)
+    assert manager.delete_preset("a") is True
+    manager.save_preset("b", CaptionStyle(font_name="Fixed"))
+    assert manager.delete_preset("b") is True
+
+    assert json.loads(preset_file.read_text())["presets"] == {}

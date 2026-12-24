@@ -99,6 +99,15 @@ def test_an_incoming_whip_slides_in_from_the_right_and_blurs():
     assert reel.blur_enable(shots, 1) is not None
 
 
+def test_the_blur_covers_each_whip_and_nothing_else():
+    shots = reel.assign_transitions([shot(0, 4000), shot(4000, 8000)], "whip")
+    # The first shot whips in too, and out again as the second one arrives.
+    assert reel.blur_enable(shots, 0) == "between(t,0,0.25)+between(t,4,4.25)"
+    assert reel.blur_enable(shots, 1) == "between(t,4,4.25)"
+    apart = [shot(0, 4000), shot(6000, 8000, transition="whip")]
+    assert reel.blur_enable(apart, 0) is None
+
+
 def test_an_outgoing_whip_leaves_to_the_left():
     shots = reel.assign_transitions([shot(0, 4000), shot(4000, 8000)], "whip")
     expr = reel.overlay_x(shots, 0, width=1080)
@@ -869,3 +878,8 @@ def test_a_mixed_reel_with_fades_whips_and_slides_renders_whole(tmp_path):
         check=True,
     ).stdout.strip()
     assert 224 <= int(count) <= 226  # 7.5 s at 30 fps
+
+
+@pytest.mark.parametrize("size", [None, (0, 0), (100, 0), (0, 100), (100, -1)])
+def test_a_picture_of_unknown_shape_is_fitted(size):
+    assert looks.auto_layout(size) == "blur"

@@ -3,6 +3,7 @@
 import json
 from pathlib import Path
 
+from app.services import media
 from app.api.workflow import (
     CapSlapSession,
     edit_captions,
@@ -52,11 +53,8 @@ def test_edit_captions_preset_and_patches():
     assert edited.segments[0].end_ms == 2500
 
 
-def test_cli_info_command(capsys):
-    repo_root = Path(__file__).resolve().parents[2]
-    video = str((repo_root / "rust" / "bin" / "test_input.mp4").resolve())
-
-    status = run_cli(["info", video, "--json"])
+def test_cli_info_command(own_video, capsys):
+    status = run_cli(["info", str(own_video), "--json"])
     assert status == 0
 
     captured = capsys.readouterr().out
@@ -105,22 +103,16 @@ def test_cli_edit_command(tmp_path: Path, capsys):
     assert data.get("segments", [])[0]["text"] == "hi world"
 
 
-def test_session_ping_and_probe():
-    repo_root = Path(__file__).resolve().parents[2]
-    video = str((repo_root / "rust" / "bin" / "test_input.mp4").resolve())
-
+def test_session_ping_and_probe(own_video):
     with CapSlapSession() as session:
         ping_res = session.ping()
         assert ping_res.get("ok") is True
 
-        probe_res = session.probe(video)
+        probe_res = session.probe(own_video)
         assert probe_res.get("hasFirstFrame") is True
 
 
-def test_render_with_cli(tmp_path: Path, capsys):
-    repo_root = Path(__file__).resolve().parents[2]
-    video = str((repo_root / "rust" / "bin" / "test_input.mp4").resolve())
-
+def test_render_with_cli(own_video, tmp_path: Path, capsys):
     # Create dummy sidecar in tmp_path
     seg = CaptionSegment(start_ms=100, end_ms=1500, text="Agent CLI test")
     seg.update_text("Agent CLI test")
@@ -131,7 +123,7 @@ def test_render_with_cli(tmp_path: Path, capsys):
     status = run_cli(
         [
             "render",
-            video,
+            str(own_video),
             "--captions",
             str(sidecar),
             "--format",
@@ -150,9 +142,9 @@ def test_render_with_cli(tmp_path: Path, capsys):
     rendered_list = data["rendered"]
     assert len(rendered_list) > 0
     out_video = rendered_list[0].get("captionedVideo")
-    assert out_video and Path(out_video).is_file()
-    # Clean up generated file
-    Path(out_video).unlink(missing_ok=True)
+    width, height = media.size(out_video)
+    # The picture asked for, not only a file; an even height, so nearly 9:16.
+    assert abs(height - width * 16 / 9) < 2
 
 
 # --- render-alpha: captions-only alpha movies/sequences --------------------
@@ -345,3 +337,31 @@ def test_render_alpha_json_events_reports_early_errors(tmp_path: Path, capsys):
     assert status == 1
     events = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
     assert any(e.get("event") == "error" for e in events)
+
+
+def test_a_session_ends_its_own_core_and_no_one_elses(monkeypatch):
+    """A command that leaves its core running leaves a process behind."""
+    from app.api import workflow
+
+    class Client:
+        closed = False
+
+        def close(self):
+            self.closed = True
+
+    own, given = Client(), Client()
+    monkeypatch.setattr(workflow, "CoreClient", lambda: own)
+    with pytest.raises(ValueError), CapSlapSession():
+        raise ValueError("a failed command")
+    assert own.closed
+    with CapSlapSession(given):
+        pass
+    assert not given.closed
+
+
+def test_the_whisper_model_is_tiny_unless_chosen():
+    from app.cli import build_parser
+
+    for command in ("transcribe", "workflow"):
+        args = build_parser().parse_args([command, "talk.mp4"])
+        assert (args.model, args.backend) == ("tiny", "whisper"), command

@@ -1,3 +1,4 @@
+import pytest
 from app.services import whatsnew
 
 SAMPLE = """# Changelog
@@ -141,3 +142,17 @@ def test_startup_shows_unseen_notes_once(qtbot):
     window._maybe_show_whats_new()
     assert first == 1
     assert len(window.findChildren(WhatsNewDialog)) == 1
+
+
+@pytest.mark.parametrize(
+    "note, shown",
+    [
+        ("a < b & c", "a &lt; b &amp; c"),
+        ("**Bold** text", "<b>Bold</b> text"),
+        ("run `x <y>` now", "run <code>x &lt;y&gt;</code> now"),
+        ("`**as is**`", "<code>**as is**</code>"),
+        ("**`one` and `two`**", "<b><code>one</code> and <code>two</code></b>"),
+    ],
+)
+def test_a_notes_marks_become_html(note, shown):
+    assert whatsnew.note_html(note) == shown

@@ -58,6 +58,14 @@ def test_process_cancellation_terminates_child_and_bounds_diagnostics():
     assert len(result.stderr) <= 32 * 4096
 
 
+def test_a_failed_command_says_why():
+    result = control.run(
+        [sys.executable, "-c", "import sys; sys.exit('no such filter')"]
+    )
+    assert result.returncode == 1
+    assert "no such filter" in result.stderr
+
+
 def test_download_cancel_removes_partial_not_completed_asset(tmp_path, monkeypatch):
     from app.services.broll import download
     from app.services.broll.assets import Asset
@@ -119,3 +127,43 @@ def test_short_download_is_not_treated_as_complete(tmp_path, monkeypatch):
     monkeypatch.setattr(net.urllib.request, "urlopen", lambda *_a, **_k: Response())
     with pytest.raises(OSError, match="Incomplete"):
         net.download("https://example.invalid/clip", tmp_path / "part")
+
+
+def test_cancelled_work_does_not_start(tmp_path, monkeypatch):
+    """Cancel pressed between two steps stops the next one before it begins."""
+    from types import SimpleNamespace
+
+    from app.services.broll import pipeline
+
+    cancel = threading.Event()
+    cancel.set()
+    began = []
+    monkeypatch.setattr(
+        net.urllib.request, "urlopen", lambda *a, **k: began.append("download")
+    )
+    with pytest.raises(control.Cancelled):
+        net.download("https://example.invalid/v", tmp_path / "part", cancel=cancel)
+
+    monkeypatch.setattr(pipeline.reel, "shots", lambda *a: [])
+    picks = SimpleNamespace(accepted=lambda: [SimpleNamespace(assets=[])])
+    with pytest.raises(control.Cancelled):
+        pipeline.build(
+            tmp_path / "a.mp4",
+            picks,
+            tmp_path / "out.mp4",
+            cancel=cancel,
+            render=lambda *a, **k: began.append("render"),
+        )
+    assert began == []
+
+    # Cancelled as the render ends: nothing is left beside a reel not wanted.
+    cancel.clear()
+    with pytest.raises(control.Cancelled):
+        pipeline.build(
+            tmp_path / "a.mp4",
+            picks,
+            tmp_path / "out.mp4",
+            cancel=cancel,
+            render=lambda *a, **k: cancel.set(),
+        )
+    assert list(tmp_path.iterdir()) == []

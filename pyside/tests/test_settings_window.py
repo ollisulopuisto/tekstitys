@@ -348,3 +348,18 @@ def test_a_half_typed_portal_address_is_explained_wherever_it_is_used(
         use()
         assert main.toast.isVisible() and "http or https" in main.toast.text()
         assert main.toast.action_button.isVisible()
+
+
+@pytest.mark.parametrize(
+    "answer, said, button",
+    [
+        (True, "ready", "Verify files"),
+        (False, "not downloaded", "Download"),
+        (RuntimeError("core gone"), "core gone", "Download"),
+    ],
+)
+def test_the_orukeet_model_says_what_was_found(make, answer, said, button):
+    window = make(FakeCore(checkOrukeetInstalled=answer))
+    assert said in window.orukeet_status.text()
+    assert window.orukeet_button.text() == labels.label(button)
+    assert window.orukeet_button.isEnabled()

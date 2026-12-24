@@ -393,3 +393,12 @@ def test_proofreading_marks_can_be_seen_and_told_apart(scheme):
     assert len(set(marks)) == 3
     for mark in marks:
         assert theme.contrast(mark, tokens["surface_panel"]) >= 3
+
+
+def test_a_painted_font_has_the_size_and_weight_asked_for(qapp):
+    from PySide6.QtGui import QFont
+
+    from app import theme
+
+    font = theme.font(12, QFont.Weight.DemiBold)
+    assert (font.pixelSize(), font.weight()) == (12, QFont.Weight.DemiBold)

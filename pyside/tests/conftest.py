@@ -4,7 +4,9 @@ import subprocess
 import threading
 from pathlib import Path
 
+import network_guard
 import pytest
+from no_skips import fail_if_skipped
 from pool_guard import clean_up
 from PySide6.QtCore import QCoreApplication, QSettings
 from PySide6.QtWidgets import QMessageBox
@@ -13,6 +15,20 @@ from app.services import whatsnew
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SAMPLE_VIDEO = REPO_ROOT / "rust" / "bin" / "test_input.mp4"
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_makereport(item, call):
+    report = yield
+    fail_if_skipped(report)
+    return report
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_make_collect_report(collector):
+    report = yield
+    fail_if_skipped(report)
+    return report
 
 
 @pytest.fixture(autouse=True)
@@ -36,7 +52,18 @@ def isolated_settings(qapp, tmp_path_factory):
 
 
 @pytest.fixture(autouse=True)
-def no_leaked_thread_pool_jobs():
+def no_network(monkeypatch):
+    """Fail a test that reaches past this machine (see network_guard.py).
+
+    The thread fixture below ends before this one, so what a background thread
+    tries is counted too."""
+    tried = network_guard.block(monkeypatch)
+    yield tried
+    assert not tried, f"the test used the network: {sorted(set(tried))}"
+
+
+@pytest.fixture(autouse=True)
+def no_leaked_thread_pool_jobs(no_network):
     """Let every background job finish before the next test begins.
 
     Windows queue work on the shared thread pool (proofreading, thumbnails).
@@ -105,6 +132,8 @@ def sample_video():
     if SAMPLE_VIDEO.exists() or not ffmpeg:
         return SAMPLE_VIDEO
     SAMPLE_VIDEO.parent.mkdir(parents=True, exist_ok=True)
+    # Under its name only when whole: another run may be looking for it.
+    part = SAMPLE_VIDEO.with_name(f"test_input.{os.getpid()}.mp4")
     # Not every ffmpeg build has libx264; the bundled macOS one may not.
     for codec in ("libx264", "h264_videotoolbox", "mpeg4"):
         result = subprocess.run(
@@ -128,12 +157,20 @@ def sample_video():
                 "-c:a",
                 "aac",
                 "-shortest",
-                str(SAMPLE_VIDEO),
+                str(part),
             ],
             capture_output=True,
             timeout=120,
         )
         if result.returncode == 0:
+            part.replace(SAMPLE_VIDEO)
             break
-        SAMPLE_VIDEO.unlink(missing_ok=True)
+        part.unlink(missing_ok=True)
     return SAMPLE_VIDEO
+
+
+@pytest.fixture
+def own_video(sample_video, tmp_path):
+    """A copy of the sample for one test. The app writes beside the video, so
+    tests sharing one file overwrite each other when two runs overlap."""
+    return Path(shutil.copy(sample_video, tmp_path / "sample.mp4"))

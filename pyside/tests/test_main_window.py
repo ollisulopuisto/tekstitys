@@ -80,10 +80,8 @@ def test_cue_for_position_binary_search(qtbot, no_modal_message_boxes):
     window.close()
 
 
-def test_main_window_load_1080p_video(qtbot):
-    repo_root = Path(__file__).resolve().parents[2]
-    sample = str((repo_root / "rust" / "bin" / "test_input.mp4").resolve())
-    assert Path(sample).exists(), "Sample 1080p video must exist"
+def test_main_window_load_1080p_video(qtbot, own_video):
+    sample = str(own_video)
 
     window = MainWindow()
     qtbot.addWidget(window)
@@ -93,7 +91,7 @@ def test_main_window_load_1080p_video(qtbot):
     qtbot.waitUntil(lambda: window.thumb_btn.isEnabled(), timeout=5000)
     assert window.render_btn.isEnabled()
     assert window.save_btn.isEnabled()
-    assert "test_input.mp4" in window.meta_lbl.text()
+    assert own_video.name in window.meta_lbl.text()
 
     # Test seek
     window.player.seek_to_ms(2000)

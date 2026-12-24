@@ -517,3 +517,42 @@ def test_crop_fills_the_export_canvas_and_the_video_overflows_it(qtbot):
 
     canvas.set_crop_fill(False)
     assert canvas._get_video_rect() == fit_video
+
+
+def test_the_anchor_badge_is_a_solid_accent_with_text_on_accent(qtbot, qapp):
+    """A yellow accent must not turn the badge's white label unreadable."""
+    from PySide6.QtGui import QColor, QPalette
+
+    from app import theme
+
+    original = QPalette(qapp.palette())
+    palette = QPalette(original)
+    palette.setColor(QPalette.ColorRole.Accent, QColor("#ffc600"))
+    qapp.setPalette(palette)
+    theme.refresh()
+    try:
+        canvas = VideoCanvasWidget()
+        qtbot.addWidget(canvas)
+        canvas.resize(400, 300)
+        canvas.is_dragging = True
+        canvas.anchor_y_pct = 50.0
+        image = canvas.grab().toImage()
+        shown = {
+            image.pixel(x, y)
+            for x in range(image.width())
+            for y in range(image.height())
+        }
+        assert QColor(theme.token("accent_fill")).rgb() in shown
+        assert QColor(theme.token("text_on_accent_fill")).rgb() in shown
+    finally:
+        qapp.setPalette(original)
+        theme.refresh()
+
+
+def test_nothing_is_fitted_into_nothing():
+    from PySide6.QtCore import QRectF
+
+    room = QRectF(0, 0, 100, 50)
+    assert VideoCanvasWidget._fit(room, 1.0) == QRectF(25, 0, 50, 50)
+    for outer, aspect in ((room, 0), (room, -1), (QRectF(0, 0, 0, 50), 1.0)):
+        assert VideoCanvasWidget._fit(outer, aspect).isEmpty()
