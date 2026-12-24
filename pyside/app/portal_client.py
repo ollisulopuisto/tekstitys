@@ -19,6 +19,27 @@ class PortalError(RuntimeError):
     pass
 
 
+def _origin(url: str) -> tuple:
+    parts = urllib.parse.urlsplit(url)
+    scheme = parts.scheme.lower()
+    port = parts.port or {"http": 80, "https": 443}.get(scheme)
+    return scheme, parts.hostname, port
+
+
+class _SameServerOnly(urllib.request.HTTPRedirectHandler):
+    """urllib sends every header along with a redirect, the admin token too.
+    So a redirect may only lead to the same server."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if _origin(newurl) != _origin(req.full_url):
+            host = urllib.parse.urlsplit(newurl).netloc
+            raise PortalError(
+                f"The portal sends on to another address ({host})."
+                " Check the portal address in Settings."
+            )
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
 class Portal:
     def __init__(self, url: str, token: str, timeout: float = 30.0):
         clean_url = url.rstrip("/")
@@ -29,6 +50,7 @@ class Portal:
         self.url = clean_url
         self.token = token
         self.timeout = timeout
+        self._opener = urllib.request.build_opener(_SameServerOnly)
 
     def _request(
         self,
@@ -60,7 +82,7 @@ class Portal:
             full_url, data=data, method=method, headers=all_headers
         )
         try:
-            return urllib.request.urlopen(request, timeout=self.timeout)
+            return self._opener.open(request, timeout=self.timeout)
         except urllib.error.HTTPError as err:
             try:
                 reason = json.load(err).get("error") or err.reason

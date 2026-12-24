@@ -37,6 +37,17 @@ and this project adheres to [Calendar Versioning](https://calver.org/) (`vYY.MM.
 - `tekstitys render-alpha` runs from the command line instead of opening a
   window.
 - When the captioning core stops by itself, the log says why every time.
+- When the captioning core stops answering, new work fails at once with a
+  message instead of waiting forever.
+
+### Security
+
+- The review portal's token is never sent on to another server, even if the
+  portal's address redirects there.
+- A downloaded Whisper model is checked against its known checksum before it is
+  used.
+- Updated Rust libraries with known vulnerabilities.
+- The release build uses fixed versions of its build tools.
 
 ## [v26.12.23.2] - 2026-12-23
 

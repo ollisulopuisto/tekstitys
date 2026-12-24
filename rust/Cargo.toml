@@ -16,6 +16,7 @@ which = "8.0.0"
 image = "0.25"
 base64 = "0.22"
 ttf-parser = "0.25.1"
+sha2 = "0.10"
 
 [profile.release]
 opt-level = 3
