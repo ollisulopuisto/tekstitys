@@ -261,7 +261,7 @@ def test_the_token_never_follows_a_redirect_to_another_server(code):
 
         def do_GET(self):
             self.send_response(code)
-            where = f"http://localhost:{elsewhere.server.server_port}{self.path}"
+            where = f"http://localhost:{elsewhere.server.server_port}/elsewhere"
             self.send_header("Location", where)
             self.end_headers()
 
