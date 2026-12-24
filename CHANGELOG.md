@@ -7,6 +7,8 @@ and this project adheres to [Calendar Versioning](https://calver.org/) (`vYY.MM.
 
 ## [Unreleased]
 
+## [v26.12.24.1] - 2026-12-24
+
 ### Added
 - More commands are in the menus and the command palette (⌘K): a new Playback
   menu, Trim Start and Trim End, the selected caption's times and words, and
@@ -37,6 +39,8 @@ and this project adheres to [Calendar Versioning](https://calver.org/) (`vYY.MM.
 - `tekstitys render-alpha` runs from the command line instead of opening a
   window.
 - When the captioning core stops by itself, the log says why every time.
+- When the captioning core stops answering, new work fails at once with a
+  message instead of waiting forever.
 
 ## [v26.12.23.2] - 2026-12-23
 
