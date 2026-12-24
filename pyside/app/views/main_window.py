@@ -2179,7 +2179,10 @@ class MainWindow(QMainWindow):
             "<b>Tekstitys</b>"
             f"{version}"
             "<p>Drop a video, get perfect captions. Transcription, styling "
-            "and rendering all run locally on this Mac.</p>",
+            "and rendering all run locally on this Mac.</p>"
+            '<p>Based on <a href="https://github.com/riseandignite/capslap">'
+            "CapSlap</a> by Nikita Kryzhanouski and contributors. Both are under "
+            "the MIT License.</p>",
         )
 
     def _whats_new_entries(self) -> list:

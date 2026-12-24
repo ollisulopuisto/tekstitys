@@ -47,6 +47,8 @@ datas = [
     # CHANGELOG.md at the bundle's pyside/ path, matching the dev-checkout
     # location changelog_path() falls back to, so What's New works bundled.
     (str(repo_root / "CHANGELOG.md"), "pyside"),
+    # CapSlap's licence asks that its notice go with every copy.
+    (str(repo_root / "LICENSE"), "licenses"),
 ]
 binaries = [
     (str(rust_dir / "target" / "release" / "core"), "rust/target/release"),
