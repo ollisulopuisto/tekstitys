@@ -46,6 +46,12 @@ PORTAL_ADMIN_TOKEN=$(openssl rand -hex 24) uv run capslap-portal
 
 It speaks plain HTTP; put it behind HTTPS.
 
+The editor's key and the size of a request are checked before its body is read.
+A series link can leave at most 50 MB of corrected captions per video and 1000
+notes per episode; the editor's own versions are not counted. A new route gets
+its limit from `Gate` in `app.py`, and `tests/test_limits.py` goes over all of
+them.
+
 The production portal already runs at https://thumbs.peliteoria.fi, installed
 from the infra repository (`registry.json`: `capslap-portal`). It uses the
 shared Caddy of that host, a rootless Podman Quadlet on `127.0.0.1:10190`, and

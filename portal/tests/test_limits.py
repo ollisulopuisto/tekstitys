@@ -103,7 +103,8 @@ def test_no_route_reads_a_body_without_end(app, client):
         for real in (ids, {}):
             status, read = send_endlessly(app, method, fill(path, **real), key)
             assert read <= 7, (method, path, real)
-            assert 400 <= status < 500, (method, path, real)
+            # One that takes no body does its work without reading any.
+            assert status == 200 and not read or 400 <= status < 500, (method, path)
 
 
 def test_a_body_that_says_it_is_too_big_is_not_read(app):

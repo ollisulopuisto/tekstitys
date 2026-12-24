@@ -12,6 +12,7 @@ import json
 import os
 import re
 import sqlite3
+import urllib.parse
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -28,6 +29,16 @@ STATIC = Path(__file__).parent / "static"
 DEFAULT_REVIEW_DIR = Path(__file__).resolve().parents[2] / "review"
 # Limit caption JSON payloads (reviews/updates) to 5MB to prevent memory & disk exhaustion DoS.
 MAX_CAPTIONS_BYTES = 5 * 1024 * 1024
+# A captions file with the few fields around it (publishing from the app).
+MAX_EDITOR_BYTES = MAX_CAPTIONS_BYTES + 512 * 1024
+# The longest post text (70,000 characters), however its JSON is escaped.
+MAX_CLIENT_BYTES = 512 * 1024
+# What the holder of a link can make the server keep. Hundreds of ordinary
+# reviews fit; the editor's own versions are not counted.
+MAX_REVIEW_BYTES_PER_VIDEO = 50 * 1024 * 1024
+MAX_FEEDBACK_PER_EPISODE = 1000
+# The largest number SQLite keeps.
+MAX_INT = 2**63 - 1
 
 
 @dataclass
@@ -93,7 +104,7 @@ class Feedback(BaseModel):
     text: str = Field(min_length=1, max_length=10_000)
     author: str = Field(default="", max_length=100)
     video_id: int | None = Field(default=None, alias="videoId")
-    at_ms: int | None = Field(default=None, alias="atMs", ge=0)
+    at_ms: int | None = Field(default=None, alias="atMs", ge=0, le=MAX_INT)
 
 
 # ── Helpers ──────────────────────────────────────────────────────────────────
@@ -121,15 +132,85 @@ async def _read_json_body(
     return b"".join(chunks)
 
 
+def _parse_captions(raw: bytes) -> Any:
+    try:
+        return json.loads(raw)
+    except (ValueError, RecursionError) as err:
+        raise HTTPException(422, "Not JSON.") from err
+
+
 def _check_captions(data: Any) -> str:
+    """The file as it is kept: JSON that every browser and the app can read."""
     if not isinstance(data, dict) or not isinstance(data.get("segments"), list):
         raise HTTPException(422, "Not a captions file (no segments).")
-    return json.dumps(data, ensure_ascii=False)
+    if not all(isinstance(segment, dict) for segment in data["segments"]):
+        raise HTTPException(422, "Not a captions file (odd segments).")
+    if not isinstance(data.get("review") or {}, dict):
+        raise HTTPException(422, "Not a captions file (odd review).")
+    try:
+        text = json.dumps(data, ensure_ascii=False, allow_nan=False)
+        text.encode("utf-8")
+    except (ValueError, RecursionError) as err:
+        raise HTTPException(422, "Not a captions file (odd values).") from err
+    return text
 
 
 def _safe_name(text: str) -> str:
     name = re.sub(r"[^\w\-. ]+", "", text, flags=re.UNICODE).strip(" .")
     return name[:120] or "video"
+
+
+def _is_admin(authorization: bytes, admin_token: str) -> bool:
+    given = authorization.removeprefix(b"Bearer ")
+    return hmac.compare_digest(given, admin_token.encode())
+
+
+class Gate:
+    """Decides, before any of a request's body is read, whether to read it and
+    how much. A route's own checks come too late: its body is in memory by then."""
+
+    UPLOAD = re.compile(r"/api/admin/videos/[^/]+/file/?")
+    REVIEW = re.compile(r"/api/s/[^/]+/videos/[^/]+/review/?")
+
+    def __init__(self, app, admin_token: str):
+        self.app = app
+        self.admin_token = admin_token
+
+    def limit(self, method: str, path: str) -> int | None:
+        if method == "PUT" and self.UPLOAD.fullmatch(path):
+            return None  # goes to disk as it comes, with a limit of its own
+        if path.startswith("/api/admin"):
+            return MAX_EDITOR_BYTES
+        return MAX_CAPTIONS_BYTES if self.REVIEW.fullmatch(path) else MAX_CLIENT_BYTES
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        headers = dict(scope["headers"])
+        path = scope["path"]
+        if path.startswith("/api/admin") and not _is_admin(
+            headers.get(b"authorization", b""), self.admin_token
+        ):
+            refusal = JSONResponse({"error": "Wrong or missing admin token."}, 401)
+            return await refusal(scope, receive, send)
+        limit = self.limit(scope["method"], path)
+        if limit is None:
+            return await self.app(scope, receive, send)
+        says = headers.get(b"content-length", b"")
+        if says.isdigit() and int(says) > limit:
+            refusal = JSONResponse({"error": "The request is too large."}, 413)
+            return await refusal(scope, receive, send)
+        size = 0
+
+        async def receive_within_limit():
+            nonlocal size
+            message = await receive()
+            size += len(message.get("body", b""))
+            if size > limit:
+                raise HTTPException(413, "The request is too large.")
+            return message
+
+        return await self.app(scope, receive_within_limit, send)
 
 
 def create_app(settings: Settings) -> FastAPI:
@@ -141,7 +222,11 @@ def create_app(settings: Settings) -> FastAPI:
     db.migrate(first)
     first.close()
 
-    app = FastAPI(title="Videoiden hyväksyntä", docs_url=None, redoc_url=None)
+    app = FastAPI(
+        title="Videoiden hyväksyntä", docs_url=None, redoc_url=None, openapi_url=None
+    )
+    # Before the headers' middleware, which so covers the gate's refusals too.
+    app.add_middleware(Gate, admin_token=settings.admin_token)
 
     @app.middleware("http")
     async def private_headers(request: Request, call_next):
@@ -187,8 +272,8 @@ def create_app(settings: Settings) -> FastAPI:
             c.close()
 
     def admin(request: Request) -> None:
-        given = request.headers.get("authorization", "").removeprefix("Bearer ")
-        if not hmac.compare_digest(given.encode(), settings.admin_token.encode()):
+        given = request.headers.get("authorization", "").encode("latin-1")
+        if not _is_admin(given, settings.admin_token):
             raise HTTPException(401, "Wrong or missing admin token.")
 
     def series_by_token(token: str, c: sqlite3.Connection) -> sqlite3.Row:
@@ -427,15 +512,21 @@ def create_app(settings: Settings) -> FastAPI:
     ):
         client_video(token, video_id, c)
         raw = await _read_json_body(request)
-        try:
-            data = json.loads(raw)
-        except ValueError as err:
-            raise HTTPException(422, "Not JSON.") from err
+        data = _parse_captions(raw)
         body = _check_captions(data)
         current = json.loads(latest_captions(c, video_id)["body"])
         if len(data["segments"]) != len(current.get("segments", [])):
             raise HTTPException(
                 409, "These captions were made from a different version."
+            )
+        (kept,) = c.execute(
+            "SELECT COALESCE(SUM(LENGTH(CAST(body AS BLOB))), 0) FROM captions"
+            " WHERE video_id=? AND source='review'",
+            (video_id,),
+        ).fetchone()
+        if kept + len(body.encode()) > MAX_REVIEW_BYTES_PER_VIDEO:
+            raise HTTPException(
+                409, "This video has too many corrections already. Ask the editor."
             )
         author = str((data.get("review") or {}).get("reviewer", ""))[:100]
         c.execute(
@@ -477,6 +568,13 @@ def create_app(settings: Settings) -> FastAPI:
                     (fb.video_id, episode_id),
                 ).fetchone(),
                 "video",
+            )
+        (notes,) = c.execute(
+            "SELECT COUNT(*) FROM feedback WHERE episode_id=?", (episode_id,)
+        ).fetchone()
+        if notes >= MAX_FEEDBACK_PER_EPISODE:
+            raise HTTPException(
+                409, "This episode has too many notes already. Ask the editor."
             )
         cur = c.execute(
             "INSERT INTO feedback (episode_id, video_id, at_ms, author, text, created_at) VALUES (?,?,?,?,?,?)",
@@ -730,10 +828,7 @@ def create_app(settings: Settings) -> FastAPI:
             "video",
         )
         raw = await _read_json_body(request)
-        try:
-            data = json.loads(raw)
-        except ValueError as err:
-            raise HTTPException(422, "Not JSON.") from err
+        data = _parse_captions(raw)
         c.execute(
             "INSERT INTO captions (video_id, source, body, created_at) VALUES (?,?,?,?)",
             (video_id, "editor", _check_captions(data), db.now()),
@@ -759,12 +854,12 @@ def create_app(settings: Settings) -> FastAPI:
             )
         name = Path(v["filename"]).name or "video.mp4"
         kind = "reviewed" if row["source"] == "review" else "review"
+        name = urllib.parse.quote(f"{_safe_name(name)}.{kind}.capslap.json")
         return Response(
             row["body"],
             media_type="application/json",
-            headers={
-                "Content-Disposition": f'attachment; filename="{_safe_name(name)}.{kind}.capslap.json"'
-            },
+            # Headers are Latin-1; a name in any other script needs this form.
+            headers={"Content-Disposition": f"attachment; filename*=utf-8''{name}"},
         )
 
     @app.delete("/api/admin/videos/{video_id}", dependencies=A)
@@ -802,6 +897,11 @@ def create_app(settings: Settings) -> FastAPI:
     @app.exception_handler(HTTPException)
     async def errors(_request: Request, exc: HTTPException):
         return JSONResponse({"error": exc.detail}, status_code=exc.status_code)
+
+    @app.exception_handler(OverflowError)
+    async def too_big_a_number(_request: Request, _exc: OverflowError):
+        """An id larger than SQLite's numbers: there is no such thing."""
+        return JSONResponse({"error": "Not found."}, status_code=404)
 
     app.mount("/static", StaticFiles(directory=STATIC), name="static")
     if settings.review_dir.is_dir():
