@@ -226,3 +226,86 @@ def test_the_publish_dialog_uses_the_portal_from_settings(
     qtbot.waitUntil(lambda: "Published" in window.status.currentMessage(), timeout=5000)
     assert fake_portal.published[0]["series"] == "Podi"
     window.close()
+
+
+class Elsewhere:
+    """A server of someone else's: notes every request it gets."""
+
+    def __init__(self):
+        self.got = []
+        elsewhere = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def do_GET(self):
+                elsewhere.got.append(dict(self.headers))
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(b"[]")
+
+            do_POST = do_PUT = do_GET
+
+        self.server = HTTPServer(("127.0.0.1", 0), Handler)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+
+@pytest.mark.parametrize("code", [301, 302, 303, 307, 308])
+def test_the_token_never_follows_a_redirect_to_another_server(code):
+    elsewhere = Elsewhere()
+
+    class Sends(BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def do_GET(self):
+            self.send_response(code)
+            where = f"http://localhost:{elsewhere.server.server_port}{self.path}"
+            self.send_header("Location", where)
+            self.end_headers()
+
+        def do_POST(self):
+            self.rfile.read(int(self.headers["Content-Length"]))
+            self.do_GET()
+
+    portal = HTTPServer(("127.0.0.1", 0), Sends)
+    threading.Thread(target=portal.serve_forever, daemon=True).start()
+    try:
+        client = Portal(f"http://127.0.0.1:{portal.server_port}", TOKEN, timeout=5)
+        for call in (
+            client.series,
+            lambda: client.latest_captions(1),
+            lambda: client.publish("a", "b", "c", "d.mp4", None),
+        ):
+            with pytest.raises(PortalError, match="localhost|30"):
+                call()
+        assert elsewhere.got == []
+    finally:
+        portal.shutdown()
+        elsewhere.server.shutdown()
+
+
+def test_a_redirect_within_the_portal_is_followed():
+    class Moved(BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def do_GET(self):
+            if self.path != "/new":
+                self.send_response(302)
+                self.send_header("Location", "/new")
+                self.end_headers()
+                return
+            self.send_response(200)
+            self.end_headers()
+            ok = self.headers["Authorization"] == f"Bearer {TOKEN}"
+            self.wfile.write(b'[{"title": "Podi"}]' if ok else b"[]")
+
+    portal = HTTPServer(("127.0.0.1", 0), Moved)
+    threading.Thread(target=portal.serve_forever, daemon=True).start()
+    try:
+        found = Portal(f"http://127.0.0.1:{portal.server_port}", TOKEN).series()
+        assert found == [{"title": "Podi"}]
+    finally:
+        portal.shutdown()
