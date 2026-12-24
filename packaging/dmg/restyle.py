@@ -249,9 +249,7 @@ def restyle(
                     "convert",
                     str(writable),
                     "-format",
-                    "UDZO",
-                    "-imagekey",
-                    "zlib-level=9",
+                    "ULMO",  # LZMA: a quarter smaller than zlib; macOS 10.15 on
                     "-o",
                     str(final),
                     partial=final,

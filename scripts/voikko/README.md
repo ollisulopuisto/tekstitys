@@ -14,8 +14,8 @@ sources alongside the app in the DMG. No parser or neural model is bundled.
 
 Licensing warning: Punakynä's MIT licence does not relicense libvoikko or its
 Finnish dictionary. GPL obligations are not avoided merely by dynamic linking.
-Tekstitys currently has no top-level licence. The combined distribution's
-licensing must be settled before publishing a release with this integration.
+Tekstitys itself is under the MIT License (`LICENSE`), which the GPL allows to be
+combined with GPL parts; those parts keep their own terms in the packaged app.
 
 Untested until macOS CI: dylib dependency closure, re-signing, hardened-runtime
 loading, dictionary discovery in the frozen app and the signed-app smoke test.

@@ -13,6 +13,8 @@ and this project adheres to [Calendar Versioning](https://calver.org/) (`vYY.MM.
 - The licences of the bundled fonts come with the app.
 
 ### Changed
+- The download is about a third smaller, and the installed app about 40 MB. The
+  speech engine also starts faster, as it no longer unpacks itself every time.
 - Komika Axis and THE BOLD FONT are no longer in the app, as their licences did
   not clearly allow it. Saved styles and projects that used them now use Bangers
   and Montserrat Black, and the karaoke style uses Bangers.

@@ -39,6 +39,8 @@ sparkle_info = runpy.run_path(str(repo_root / "scripts" / "sparkle_info.py"))[
     "sparkle_info"
 ](sparkle["feed_url"], os.environ.get("SPARKLE_PUBLIC_KEY", ""))
 
+needed = runpy.run_path(str(repo_root / "scripts" / "bundle_contents.py"))["needed"]
+
 # (source, destination-relative-to-bundle-root) pairs. Destinations mirror
 # the dev checkout's own layout so nothing in core_client.py/fonts.py needs
 # a frozen-specific path beyond checking sys._MEIPASS / sys.executable.
@@ -131,8 +133,10 @@ cli_analysis = Analysis(
     cipher=block_cipher,
 )
 
-# The worker is a standalone PyInstaller executable. The Rust core can use it
-# without requiring a system Python or an unpacked script in release builds.
+# The Rust core starts the worker as a program of its own, without a system
+# Python. Its libraries are in the app like the others, not packed inside it: a
+# packed one unpacks itself at every start, holds a second copy of what the app
+# has already, and cannot be packed any better in the disk image.
 orukeet_datas, orukeet_binaries, orukeet_hidden = collect_all("orukeet")
 worker_analysis = Analysis(
     [str(pyside_dir / "app" / "services" / "orukeet_worker.py")],
@@ -143,7 +147,8 @@ worker_analysis = Analysis(
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
-    excludes=[],
+    # Tools for development that its dependencies mention but do not need.
+    excludes=["pytest", "_pytest", "pygments", "setuptools", "pkg_resources", "pip"],
     noarchive=False,
     cipher=block_cipher,
 )
@@ -151,9 +156,8 @@ worker_pyz = PYZ(worker_analysis.pure, worker_analysis.zipped_data, cipher=block
 worker_exe = EXE(
     worker_pyz,
     worker_analysis.scripts,
-    worker_analysis.binaries,
-    worker_analysis.datas,
     [],
+    exclude_binaries=True,
     name="orukeet-worker",
     debug=False,
     strip=False,
@@ -207,9 +211,13 @@ coll = COLLECT(
     exe,
     cli_exe,
     worker_exe,
-    a.binaries + cli_analysis.binaries,
-    a.zipfiles + cli_analysis.zipfiles,
-    a.datas + cli_analysis.datas,
+    needed(a.binaries),
+    needed(cli_analysis.binaries),
+    needed(worker_analysis.binaries),
+    a.zipfiles + cli_analysis.zipfiles + worker_analysis.zipfiles,
+    needed(a.datas),
+    needed(cli_analysis.datas),
+    needed(worker_analysis.datas),
     strip=False,
     upx=False,
     name="Tekstitys",

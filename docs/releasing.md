@@ -49,5 +49,5 @@ mkdir -p installer
 ditto Tekstitys.app installer/Tekstitys.app
 ln -sfn /Applications installer/Applications
 hdiutil create -volname "Tekstitys" -srcfolder installer \
-  -ov -format UDZO Tekstitys-macos-arm64.dmg
+  -ov -format ULMO Tekstitys-macos-arm64.dmg
 ```

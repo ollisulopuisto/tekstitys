@@ -168,7 +168,7 @@ class Contract(unittest.TestCase):
         self.assertFalse(any("-force" in c for c in commands))
 
     def _convert_case(self, final_convert_results):
-        """restyle() with a scripted final `hdiutil convert ... UDZO`.
+        """restyle() with a scripted final `hdiutil convert ... ULMO`.
 
         Each entry is None (succeeds) or the bytes hdiutil prints when it fails,
         e.g. the "Resource temporarily unavailable" seen right after a detach.
@@ -183,7 +183,7 @@ class Contract(unittest.TestCase):
             def fake_run(*args):
                 commands.append(args)
                 if args[:2] == ("hdiutil", "convert"):
-                    if "UDZO" in args:
+                    if "ULMO" in args:
                         failure = next(results, b"hdiutil: convert failed - busy")
                         if failure is not None:
                             raise subprocess.CalledProcessError(1, args, failure)
@@ -209,10 +209,10 @@ class Contract(unittest.TestCase):
                     error = None
                 except subprocess.CalledProcessError as exc:
                     error = exc
-            udzo = [
-                c for c in commands if c[:2] == ("hdiutil", "convert") and "UDZO" in c
+            final = [
+                c for c in commands if c[:2] == ("hdiutil", "convert") and "ULMO" in c
             ]
-            return error, image.read_bytes(), len(udzo)
+            return error, image.read_bytes(), len(final)
 
     BUSY = b"hdiutil: convert failed - Resource temporarily unavailable"
 
