@@ -20,6 +20,8 @@ dependencies = [
     "orukeet @ https://github.com/Oruk-AI/orukeet/releases/download/v0.1.1/orukeet-0.1.1-py3-none-any.whl",
     "pytest>=9.1.1",
     "pytest-qt>=4.5.0",
+    # The Keychain, for the review portal's token.
+    "pyobjc-framework-Security>=10.0; sys_platform == 'darwin'",
     # Apple Vision, for suggesting thumbnail frames. macOS only.
     "pyobjc-framework-Vision>=10.0; sys_platform == 'darwin'",
     "pyobjc-framework-Quartz>=10.0; sys_platform == 'darwin'",

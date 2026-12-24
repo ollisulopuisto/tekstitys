@@ -15,6 +15,7 @@ from PySide6.QtGui import QFontDatabase, QIcon
 from PySide6.QtWidgets import QApplication
 
 from app import theme
+from app.services import secret_store
 from app.views.main_window import MainWindow
 
 
@@ -114,6 +115,9 @@ def main():
 
         print(updates.smoke())
         return
+    if sys.argv[1:] == ["--keychain-smoke"]:
+        print(secret_store.smoke())
+        return
     if sys.argv[1:] == ["--proofreading-smoke"]:
         from app.services.proofreading_smoke import smoke
 
@@ -125,6 +129,7 @@ def main():
     app.setApplicationName("Tekstitys")
     app.setApplicationDisplayName("Tekstitys")
     app.setOrganizationName("Tekstitys")
+    secret_store.move_from_settings()
     # Stylesheets resolve the default font's family; when it is the missing
     # "Sans Serif" alias Qt spends ~300 ms building its alias table on the
     # first styled widget. A family that exists skips that.

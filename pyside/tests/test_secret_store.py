@@ -147,3 +147,28 @@ def test_the_real_keychain_is_tried_on_a_mac_and_in_the_signed_app():
     workflows = ROOT / ".github/workflows"
     assert "scripts/keychain_ci_smoke.py" in (workflows / "macos-tests.yml").read_text()
     assert "--keychain-smoke" in (workflows / "release.yml").read_text()
+
+
+def test_the_old_token_moves_when_the_app_starts(security, qapp, monkeypatch):
+    """Not first when someone opens Settings or publishes."""
+    from app import main
+
+    class Started(Exception):
+        pass
+
+    def window():
+        raise Started
+
+    monkeypatch.setattr(main, "MainWindow", window)
+    monkeypatch.setattr(main, "QApplication", lambda _argv: qapp)
+    monkeypatch.setattr(main, "ensure_macos_app_name", lambda: None)
+    monkeypatch.setattr(main, "_use_installed_default_font", lambda _app: None)
+    monkeypatch.setattr(main.theme, "install", lambda _app: None)
+    monkeypatch.setattr(sys, "argv", ["Tekstitys"])
+    qapp.setOrganizationName("Tekstitys")
+    qapp.setApplicationName("Tekstitys")
+    QSettings().setValue(PORTAL_TOKEN, "old")
+    with pytest.raises(Started):
+        main.main()
+    assert not QSettings().contains(PORTAL_TOKEN)
+    assert list(security.items.values()) == [b"old"]

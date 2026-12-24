@@ -29,8 +29,9 @@ from PySide6.QtWidgets import (
 from app import labels, theme
 from app.models.captions import DEFAULT_MAX_CAPTION_WORDS
 from app.portal_client import Portal, PortalError
-from app.services import updates
-from app.views.portal_dialog import TOKEN_KEY, URL_KEY
+from app.services import secret_store, updates
+from app.services.secret_store import PORTAL_TOKEN, StoreError
+from app.views.portal_dialog import URL_KEY
 from app.views.tile_buttons import ROW_HEIGHT, set_icon
 
 PANE_KEY = "settings/pane"
@@ -461,7 +462,11 @@ class SettingsWindow(QWidget):
     def _build_accounts(self, rows: QVBoxLayout) -> None:
         self.portal_url = QLineEdit(_text(URL_KEY))
         self.portal_url.setPlaceholderText("https://review.example.com")
-        self.portal_token = QLineEdit(_text(TOKEN_KEY))
+        try:
+            self._kept_token, refused = secret_store.read(PORTAL_TOKEN), ""
+        except StoreError as err:
+            self._kept_token, refused = "", str(err)
+        self.portal_token = QLineEdit(self._kept_token)
         self.portal_token.setEchoMode(QLineEdit.EchoMode.Password)
         self.portal_button = QPushButton(labels.label("Test connection"))
         self.portal_button.clicked.connect(self._test_portal)
@@ -477,15 +482,24 @@ class SettingsWindow(QWidget):
         self._row(rows, "Admin token", self.portal_token)
         self._row(rows, "", self.portal_button, self.portal_status)
         self._portal_edited()
+        if refused:
+            self._say(self.portal_status, refused)
 
     def _portal_edited(self) -> None:
         url, token = self.portal_url.text().strip(), self.portal_token.text().strip()
-        for key, value in ((URL_KEY, url), (TOKEN_KEY, token)):
-            if _text(key) != value:
-                QSettings().setValue(key, value)
+        if _text(URL_KEY) != url:
+            QSettings().setValue(URL_KEY, url)
+        refused = ""
+        # Only what was typed here: a token that could not be read stays.
+        if token != self._kept_token:
+            try:
+                secret_store.write(PORTAL_TOKEN, token)
+                self._kept_token = token
+            except StoreError as err:
+                refused = str(err)
         self._portal_try += 1  # an answer about the old values is late
         self.portal_button.setEnabled(bool(url and token))
-        self._say(self.portal_status, "")
+        self._say(self.portal_status, refused)
 
     def _test_portal(self) -> None:
         self._portal_try += 1

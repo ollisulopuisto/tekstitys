@@ -69,6 +69,10 @@ jobs:
             scripts/proofreading_ci_smoke.py
           /tmp/proofreading-dist/proofreading-smoke/proofreading-smoke
 
+      - name: Keep a secret in the real Keychain
+        timeout-minutes: 3 # a question from macOS would wait for ever
+        run: uv run --locked python scripts/keychain_ci_smoke.py
+
       - name: pytest
         # Backstop for the pytest step. The old hangs were modal message boxes
         # (see CONTRIBUTING.md), now stubbed in tests/conftest.py; a blocked Qt
