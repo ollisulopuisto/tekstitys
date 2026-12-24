@@ -1,4 +1,5 @@
 import os
+import re
 import shutil
 import subprocess
 import threading
@@ -11,7 +12,7 @@ from pool_guard import clean_up
 from PySide6.QtCore import QCoreApplication, QSettings
 from PySide6.QtWidgets import QMessageBox
 
-from app.services import whatsnew
+from app.services import secret_store, whatsnew
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SAMPLE_VIDEO = REPO_ROOT / "rust" / "bin" / "test_input.mp4"
@@ -49,6 +50,30 @@ def isolated_settings(qapp, tmp_path_factory):
     # tests/test_whatsnew.py clears this to see them.
     QSettings().setValue(whatsnew.QSETTINGS_KEY, "v99.12.31.1")
     yield
+    secrets = [
+        key
+        for key in QSettings().allKeys()
+        if re.search(r"token|passw|secret|api.?key|credential", key, re.IGNORECASE)
+    ]
+    assert not secrets, f"kept in plain text, not in the Keychain: {secrets}"
+
+
+class MemoryStore:
+    def __init__(self):
+        self.kept = {}
+
+    def read(self, name):
+        return self.kept.get(name, "")
+
+    def write(self, name, value):
+        self.kept[name] = value
+
+
+@pytest.fixture(autouse=True)
+def isolated_secrets(monkeypatch):
+    """Never the user's own Keychain, which would also ask for permission."""
+    store = MemoryStore()
+    monkeypatch.setattr(secret_store, "_backend", lambda: store)
 
 
 @pytest.fixture(autouse=True)
