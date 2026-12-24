@@ -485,18 +485,22 @@ class SettingsWindow(QWidget):
         if refused:
             self._say(self.portal_status, refused)
 
-    def _portal_edited(self) -> None:
-        url, token = self.portal_url.text().strip(), self.portal_token.text().strip()
-        if _text(URL_KEY) != url:
-            QSettings().setValue(URL_KEY, url)
-        refused = ""
+    def _keep_token(self, token: str) -> str:
+        """Put the token in the Keychain; returns why not, when it is refused."""
         # Only what was typed here: a token that could not be read stays.
         if token != self._kept_token:
             try:
                 secret_store.write(PORTAL_TOKEN, token)
                 self._kept_token = token
             except StoreError as err:
-                refused = str(err)
+                return str(err)
+        return ""
+
+    def _portal_edited(self) -> None:
+        url, token = self.portal_url.text().strip(), self.portal_token.text().strip()
+        if _text(URL_KEY) != url:
+            QSettings().setValue(URL_KEY, url)
+        refused = self._keep_token(token)
         self._portal_try += 1  # an answer about the old values is late
         self.portal_button.setEnabled(bool(url and token))
         self._say(self.portal_status, refused)
@@ -505,6 +509,10 @@ class SettingsWindow(QWidget):
         self._portal_try += 1
         this_try = self._portal_try
         url, token = self.portal_url.text().strip(), self.portal_token.text().strip()
+        # Publishing uses the kept token, so that is the one to test.
+        if refused := self._keep_token(token):
+            self._say(self.portal_status, refused)
+            return
         self.portal_button.setEnabled(False)
         self._say(self.portal_status, "Connecting…")
 
