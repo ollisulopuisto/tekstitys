@@ -1,6 +1,7 @@
 use crate::rpc::RpcEvent;
 use crate::types::{CaptionSegment, TranscribeSegmentsResult};
 use anyhow::{anyhow, Context, Result};
+use sha2::{Digest, Sha256};
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
@@ -17,19 +18,58 @@ impl Drop for PartialDownload {
     }
 }
 
-fn model_filename(model: &str) -> Result<&'static str> {
+/// The published revision of whisper.cpp's models that the checksums belong to.
+const MODEL_REVISION: &str = "5359861c739e955e79d9a303bcbc70fb988958b1";
+
+/// A model's file name and the SHA-256 its contents must have.
+fn model_file(model: &str) -> Result<(&'static str, &'static str)> {
     match model {
-        "tiny" => Ok("ggml-tiny.bin"),
-        "base" => Ok("ggml-base.bin"),
-        "small" => Ok("ggml-small.bin"),
-        "medium" => Ok("ggml-medium.bin"),
-        "large" => Ok("ggml-large-v3.bin"),
-        "turbo" => Ok("ggml-large-v3-turbo.bin"),
+        "tiny" => Ok((
+            "ggml-tiny.bin",
+            "be07e048e1e599ad46341c8d2a135645097a538221678b7acdd1b1919c6e1b21",
+        )),
+        "base" => Ok((
+            "ggml-base.bin",
+            "60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe",
+        )),
+        "small" => Ok((
+            "ggml-small.bin",
+            "1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b",
+        )),
+        "medium" => Ok((
+            "ggml-medium.bin",
+            "6c14d5adee5f86394037b4e4e8b59f1673b6cee10e3cf0b11bbdbee79c156208",
+        )),
+        "large" => Ok((
+            "ggml-large-v3.bin",
+            "64d182b440b98d5203c4f9bd541544d84c605196c4f7b845dfa11fb23594d1e2",
+        )),
+        "turbo" => Ok((
+            "ggml-large-v3-turbo.bin",
+            "1fc70f774d38eb169993ac391eea357ef47c88757ef72ee5943879b7e8e2bc69",
+        )),
         _ => Err(anyhow!(
             "Unknown Whisper model '{model}'. Choose one of: {}",
             MODELS.join(", ")
         )),
     }
+}
+
+fn model_filename(model: &str) -> Result<&'static str> {
+    Ok(model_file(model)?.0)
+}
+
+/// Whisper's C++ code reads the model as it is, so only the exact file will do.
+fn check_model(path: &Path, sha256: &str) -> Result<()> {
+    let mut hasher = Sha256::new();
+    std::io::copy(&mut std::fs::File::open(path)?, &mut hasher)?;
+    let found: String = hasher.finalize().iter().map(|b| format!("{b:02x}")).collect();
+    if found != sha256 {
+        return Err(anyhow!(
+            "The downloaded Whisper model is not the expected file, so it was not kept. Try again."
+        ));
+    }
+    Ok(())
 }
 
 fn model_dir() -> PathBuf {
@@ -75,13 +115,13 @@ pub async fn download_model(
     model: &str,
     mut emit: impl FnMut(RpcEvent),
 ) -> Result<serde_json::Value> {
-    let filename = model_filename(model)?;
+    let (filename, sha256) = model_file(model)?;
     let directory = model_dir();
     tokio::fs::create_dir_all(&directory).await?;
     let target = directory.join(filename);
     let partial = directory.join(format!("{filename}.{}.part", uuid::Uuid::new_v4()));
     let _partial_download = PartialDownload(partial.clone());
-    let url = format!("https://huggingface.co/ggerganov/whisper.cpp/resolve/main/{filename}");
+    let url = format!("https://huggingface.co/ggerganov/whisper.cpp/resolve/{MODEL_REVISION}/{filename}");
     emit(RpcEvent::Progress {
         id: id.into(),
         status: format!("Downloading Whisper {model} model…"),
@@ -111,6 +151,8 @@ pub async fn download_model(
         let _ = tokio::fs::remove_file(&partial).await;
         return Err(anyhow!("Downloaded Whisper model is unexpectedly small"));
     }
+    let downloaded = partial.clone();
+    tokio::task::spawn_blocking(move || check_model(&downloaded, sha256)).await??;
     tokio::fs::rename(&partial, &target).await?;
     emit(RpcEvent::Progress {
         id: id.into(),
@@ -278,4 +320,21 @@ pub async fn transcribe(
         duration,
         json_file: result_path.to_string_lossy().into_owned(),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_the_exact_model_file_is_accepted() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("model.bin");
+        // SHA-256 of "abc", from the standard's own examples.
+        let sha256 = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+        std::fs::write(&path, "abc").unwrap();
+        assert!(check_model(&path, sha256).is_ok());
+        std::fs::write(&path, "abd").unwrap();
+        assert!(check_model(&path, sha256).is_err());
+    }
 }

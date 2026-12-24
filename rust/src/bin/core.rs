@@ -7,8 +7,13 @@ type CancelMap = std::sync::Arc<
     std::sync::Mutex<std::collections::HashMap<String, tokio::sync::broadcast::Sender<()>>>,
 >;
 
-#[tokio::main]
-async fn main() -> anyhow::Result<()> {
+// Not `#[tokio::main]`: what it writes looks in the standard library's `core`,
+// and finds this crate, which has the same name.
+fn main() -> anyhow::Result<()> {
+    tokio::runtime::Runtime::new()?.block_on(serve())
+}
+
+async fn serve() -> anyhow::Result<()> {
     // Install panic hook to diagnose silent crashes
     std::panic::set_hook(Box::new(|info| {
         let msg = match info.payload().downcast_ref::<&'static str>() {

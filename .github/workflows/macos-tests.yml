@@ -18,15 +18,16 @@ jobs:
   macos:
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Setup Rust
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
+          toolchain: stable
           components: clippy
 
       - name: Cache cargo
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: rust
 
@@ -48,18 +49,18 @@ jobs:
         run: cargo build --release
 
       - name: Setup uv
-        uses: astral-sh/setup-uv@v5
+        uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5.4.2
         with:
           enable-cache: true
 
       - name: Install Python dependencies
-        run: uv sync
+        run: uv sync --locked
 
       - name: Bundle and smoke-test native Finnish proofreading
         run: |
           brew install libvoikko
           uv run python scripts/voikko/ci_collect_macos.py
-          uv run --with pyinstaller pyinstaller --noconfirm --onedir \
+          uv run --locked --group build pyinstaller --noconfirm --onedir \
             --name proofreading-smoke --paths pyside \
             --distpath /tmp/proofreading-dist --workpath /tmp/proofreading-build \
             --specpath /tmp \
@@ -74,7 +75,7 @@ jobs:
         # event loop is something the per-test pytest-timeout (pyproject.toml)
         # can't interrupt, so this stays as the guaranteed cut-off.
         timeout-minutes: 15
-        run: uv run python -m pytest
+        run: uv run --locked python -m pytest
         env:
           QT_QPA_PLATFORM: offscreen
           TEKSTITYS_RUN_EVERY_TEST: "1"

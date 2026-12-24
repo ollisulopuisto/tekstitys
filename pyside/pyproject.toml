@@ -38,6 +38,9 @@ build-backend = "uv_build"
 pythonpath = ["."]
 
 [dependency-groups]
+build = [
+    "pyinstaller==6.22.3",
+]
 dev = [
     "pytest-timeout>=2.4.0",
     "ruff>=0.16.7",
