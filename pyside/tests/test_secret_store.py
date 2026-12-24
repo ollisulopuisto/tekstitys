@@ -172,3 +172,33 @@ def test_the_old_token_moves_when_the_app_starts(security, qapp, monkeypatch):
         main.main()
     assert not QSettings().contains(PORTAL_TOKEN)
     assert list(security.items.values()) == [b"old"]
+
+
+def test_a_token_is_tested_only_once_it_is_kept(security, qtbot, monkeypatch):
+    """Publishing reads the kept token, so "Connected" must be about that one."""
+    from test_settings_window import FakeCore, FakeUpdater
+
+    from app.views import settings_window as module
+
+    tested = []
+
+    def portal(_url, token, **_):
+        tested.append((token, secret_store.read(PORTAL_TOKEN)))
+        return SimpleNamespace(series=lambda: [])
+
+    monkeypatch.setattr(module, "Portal", portal)
+    window = SettingsWindow(FakeCore(), updater=FakeUpdater())
+    qtbot.addWidget(window)
+    window.open_pane("Accounts")
+    window.portal_url.setText("https://review.example.com")
+    security.refuses = DENIED
+    window.portal_token.setText("typed")
+    window.portal_button.click()
+    qtbot.wait(100)
+    assert "Keychain" in window.portal_status.text() and tested == []
+
+    # The same button tries again once the Keychain is open.
+    security.refuses = 0
+    window.portal_button.click()
+    qtbot.waitUntil(lambda: "Connected" in window.portal_status.text())
+    assert tested == [("typed", "typed")]
