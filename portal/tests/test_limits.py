@@ -3,14 +3,17 @@
 These go over every route, so a new one cannot forget its limit."""
 
 import asyncio
+import itertools
 import json
+import subprocess
+from pathlib import Path
 
 import pytest
 from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 
 from capslap_portal import app as portal
-from test_portal import ADMIN, AUTH, publish
+from test_portal import ADMIN, AUTH, CAPTIONS, publish
 
 MB = 1024 * 1024
 
@@ -144,10 +147,10 @@ ODD_CAPTIONS = [
     '{"segments": ' + "[" * 200_000,
     '{"segments": [NaN, 1]}',
     '{"segments": [{"text": "a", "startMs": Infinity}, {"text": "b"}]}',
-    '{"segments": [{"text": "\\ud800"}, {"text": "b"}]}',
+    '{"segments": [{"text": "\\ud800", "startMs": 0, "endMs": 1}]}',
     '{"segments": [1, 2]}',
-    '{"segments": [{}, {}], "review": [1]}',
-    '{"segments": [{}, {}], "review": "x"}',
+    '{"segments": [], "review": [1]}',
+    '{"segments": [], "review": "x"}',
     '{"segments": {}}',
     "null",
     "\xff\xfe",
@@ -165,6 +168,49 @@ def test_odd_captions_are_refused_and_not_kept(client, body):
     editor = client.put(f"/api/admin/{video}/captions", headers=AUTH, content=raw)
     assert editor.status_code == 422
     assert client.get(f"{client_side}/captions").text == before
+
+
+OPENS = """
+import { readFileSync } from 'node:fs'
+const { parseCaptionsFile } = await import(process.argv[1])
+const opens = JSON.parse(readFileSync(0, 'utf8')).map((text) => {
+  try { parseCaptionsFile(text); return true } catch { return false }
+})
+console.log(JSON.stringify(opens))
+"""
+
+
+def test_whatever_is_kept_opens_on_the_review_page(client):
+    """Asks the page's own parser, so the two cannot come to disagree."""
+    core = Path(__file__).resolve().parents[2] / "review/core.js"
+    odd = ["", "null", '"x"', "true", "{}", "[]", "-5", "0", "1", "1.5", '"2"', "1e400"]
+    odd.append("9" * 400)
+    cues = [
+        "{"
+        + ", ".join(
+            f'"{name}": {value}'
+            for name, value in (("startMs", start), ("endMs", end))
+            if value
+        )
+        + "}"
+        for start, end in itertools.product(odd, odd)
+    ]
+    files = [f'{{"segments": [{cue}]}}' for cue in cues]
+    path = f"/api/admin/videos/{publish(client)['video']['id']}/captions"
+    kept = [client.put(path, headers=AUTH, content=f).status_code == 200 for f in files]
+    found = subprocess.run(
+        ["node", "--input-type=module", "-e", OPENS, core.as_uri()],
+        input=json.dumps(files),
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=30,
+    )
+    opens = json.loads(found.stdout)
+    unopenable = [f[:90] for f, k, o in zip(files, kept, opens, strict=True) if k > o]
+    assert unopenable == []
+    # Ordinary times are kept, whole or not.
+    assert kept[files.index('{"segments": [{"startMs": 0, "endMs": 1.5}]}')]
 
 
 HUGE = 10**30
@@ -197,7 +243,7 @@ def test_captions_download_under_any_name(client):
     body = {
         "label": "l",
         "filename": "Обзор 1.mp4",
-        "captions": {"segments": [{"text": "a"}]},
+        "captions": CAPTIONS,
     }
     episode = out["episodeLink"].split("/")[-1]
     made = client.post(
