@@ -7,6 +7,8 @@ and this project adheres to [Calendar Versioning](https://calver.org/) (`vYY.MM.
 
 ## [Unreleased]
 
+## [v26.12.24.1] - 2026-12-24
+
 ### Added
 - More commands are in the menus and the command palette (⌘K): a new Playback
   menu, Trim Start and Trim End, the selected caption's times and words, and
