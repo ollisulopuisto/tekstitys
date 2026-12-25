@@ -23,8 +23,10 @@ and this project adheres to [Calendar Versioning](https://calver.org/) (`vYY.MM.
 - Long projects are quicker: in a one-hour video, moving to another place is about
   ten times faster and each edit takes a third of the time. Undo no longer keeps a
   full copy of the project for every edit.
-- The download is about a third smaller, and the installed app about 40 MB. The
-  speech engine also starts faster, as it no longer unpacks itself every time.
+- The download is about half the size, and the installed app about 40 MB smaller.
+  The speech engine also starts faster, as it no longer unpacks itself every time.
+- The source code of the proofreading libraries is a file of its own on the release
+  page, not in the disk image.
 - Komika Axis and THE BOLD FONT are no longer in the app, as their licences did
   not clearly allow it. Saved styles and projects that used them now use Bangers
   and Montserrat Black, and the karaoke style uses Bangers.

@@ -11,7 +11,7 @@ from pathlib import Path
 
 MB = 1_000_000
 LARGE = 5 * MB
-DMG_LIMIT = 165 * MB
+DMG_LIMIT = 125 * MB
 
 
 def problems(app: Path, dmg: Path) -> list[str]:
