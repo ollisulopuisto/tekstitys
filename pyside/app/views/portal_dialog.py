@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from PySide6.QtCore import QSettings
+from PySide6.QtCore import QSettings, Qt
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -72,6 +72,8 @@ class PublishDialog(QDialog):
         self.with_captions = QCheckBox("Send the captions too, for the client to check")
         self.with_captions.setChecked(True)
         self.status = QLabel()
+        # It can hold another server's words: never markup.
+        self.status.setTextFormat(Qt.TextFormat.PlainText)
         self.status.setWordWrap(True)
 
         form = QFormLayout(self)
@@ -119,7 +121,7 @@ class PublishDialog(QDialog):
         self.episode.clear()
         for s in self._series:
             if s["title"].casefold() == series_title.strip().casefold():
-                self.episode.addItems([e["title"] for e in s["episodes"]])
+                self.episode.addItems([e["title"] for e in s.get("episodes", [])])
         self.episode.setEditText(typed)
 
     def _choose_video(self) -> None:

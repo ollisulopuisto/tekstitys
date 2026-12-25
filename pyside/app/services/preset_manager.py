@@ -1,7 +1,12 @@
 import json
+import logging
 from pathlib import Path
+from typing import Any
 
+from app import files
 from app.models.captions import CaptionStyle
+
+logger = logging.getLogger("tekstitys.presets")
 
 
 class PresetManager:
@@ -24,10 +29,13 @@ class PresetManager:
 
         self._presets: dict[str, CaptionStyle] = {}
         self._default_style: CaptionStyle | None = None
-        # Entries whose field types did not parse on load, kept verbatim and
-        # written back on save so a hand-edit typo is not silently deleted.
-        self._skipped_presets: dict[str, dict] = {}
-        self._skipped_default_style: dict | None = None
+        # Entries that are no style, kept verbatim and written back on save so a
+        # hand-edit typo is not silently deleted.
+        self._skipped_presets: dict[str, Any] = {}
+        self._skipped_default_style: Any = None
+        # The file is there and could not be read as a whole. It is set aside when
+        # something is saved, never written over.
+        self.unreadable = False
         self._load()
 
     def _load(self) -> None:
@@ -35,24 +43,30 @@ class PresetManager:
             return
         try:
             data = json.loads(self.storage_path.read_text(encoding="utf-8"))
-            if isinstance(data, dict):
-                custom_dict = data.get("presets", {})
-                for name, s_dict in custom_dict.items():
-                    if not isinstance(s_dict, dict):
-                        continue
-                    try:
-                        self._presets[name] = CaptionStyle.from_dict(s_dict)
-                    except (TypeError, ValueError):
-                        # A malformed typed field must not crash startup.
-                        self._skipped_presets[name] = s_dict
-                def_dict = data.get("default_style")
-                if isinstance(def_dict, dict):
-                    try:
-                        self._default_style = CaptionStyle.from_dict(def_dict)
-                    except (TypeError, ValueError):
-                        self._skipped_default_style = def_dict
-        except (OSError, json.JSONDecodeError):
-            pass
+            presets = data.get("presets", {})
+            named = dict(presets.items())
+        except (OSError, ValueError, AttributeError, RecursionError) as err:
+            logger.warning("Could not read %s: %s", self.storage_path, err)
+            self.unreadable = True
+            return
+        for name, entry in named.items():
+            style = self._style(entry)
+            if style is None:
+                self._skipped_presets[name] = entry
+            else:
+                self._presets[name] = style
+        default = data.get("default_style")
+        self._default_style = self._style(default)
+        if self._default_style is None:
+            self._skipped_default_style = default
+
+    @staticmethod
+    def _style(entry: Any) -> CaptionStyle | None:
+        """The style, or None for an entry that is none."""
+        try:
+            return CaptionStyle.from_dict(entry)
+        except (TypeError, ValueError, AttributeError, OverflowError):
+            return None
 
     def _save(self) -> None:
         try:
@@ -70,9 +84,10 @@ class PresetManager:
                     else self._skipped_default_style
                 ),
             }
-            self.storage_path.write_text(
-                json.dumps(payload, indent=2), encoding="utf-8"
+            files.replace(
+                self.storage_path, json.dumps(payload, indent=2), self.unreadable
             )
+            self.unreadable = False
         except OSError:
             pass
 

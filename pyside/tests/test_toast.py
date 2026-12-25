@@ -19,25 +19,23 @@ APP = Path(__file__).resolve().parents[1] / "app"
 # and About.
 DIALOGS = {
     ("main_window.py", "_confirm_unsaved", "question"),
-    ("main_window.py", "_show_review_comments", "information"),
+    ("main_window.py", "_show_review_comments", "QMessageBox"),
     ("main_window.py", "_show_about", "about"),
 }
 
 
 def _message_boxes():
-    """(file, function, kind) of every QMessageBox.<kind>(...) call in the app."""
+    """(file, function, kind) of every QMessageBox.<kind>(...) call in the app, and
+    of every QMessageBox made by hand."""
     for path in sorted(APP.rglob("*.py")):
         for function in ast.walk(ast.parse(path.read_text())):
             if not isinstance(function, ast.FunctionDef):
                 continue
             for node in ast.walk(function):
-                if (
-                    isinstance(node, ast.Call)
-                    and isinstance(node.func, ast.Attribute)
-                    and isinstance(node.func.value, ast.Name)
-                    and node.func.value.id == "QMessageBox"
-                ):
-                    yield path.name, function.name, node.func.attr
+                if isinstance(node, ast.Call):
+                    made = ast.unparse(node.func)
+                    if made.split(".")[0] == "QMessageBox":
+                        yield path.name, function.name, made.split(".")[-1]
 
 
 def test_only_named_dialogs_stop_the_person():

@@ -681,6 +681,11 @@ class MainWindow(QMainWindow):
 
         self.status.showMessage("Ready. Drop a 1080p video or click Open Video.")
         self.toast = Toast(self, above=self.status)
+        if self.caption_panel.preset_manager.unreadable:
+            self.toast.say_error(
+                "Your saved styles could not be read. The file is kept: when you save"
+                " a style, it is set aside as presets.json.damaged."
+            )
 
     def _setup_connections(self) -> None:
         # Player signals
@@ -1539,7 +1544,13 @@ class MainWindow(QMainWindow):
         notes = "\n\n".join(
             f"#{n} “{text}”\n→ {comment}" for n, text, comment in comments
         )
-        QMessageBox.information(self, "Review Comments", f"{summary}\n\n{notes}")
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Icon.Information)
+        box.setWindowTitle("Review Comments")
+        # As it was written: a message box would open a link in it.
+        box.setTextFormat(Qt.TextFormat.PlainText)
+        box.setText(f"{summary}\n\n{notes}")
+        box.exec()
 
     def _say_what_is_missing(self) -> None:
         """What a command needs first: a video, or captions."""
@@ -1814,18 +1825,23 @@ class MainWindow(QMainWindow):
             return
         self.status.showMessage("Fetching captions from the portal…")
 
+        def answered(data: dict | None = None, error: str = "") -> None:
+            self.status.clearMessage()
+            if data is None:
+                self.toast.say_error(
+                    f"Could not get the captions from the portal: {error}"
+                )
+            else:
+                self.import_review_data(data)
+
         def work() -> None:
             try:
                 data = portal.latest_captions(int(video_id))
             except (PortalError, OSError, ValueError) as err:
                 message = str(err)
-                self._in_gui(
-                    lambda: self.toast.say_error(
-                        f"Could not get the captions from the portal: {message}"
-                    )
-                )
+                self._in_gui(lambda: answered(error=message))
                 return
-            self._in_gui(lambda: self.import_review_data(data))
+            self._in_gui(lambda: answered(data))
 
         threading.Thread(target=work, daemon=True).start()
 

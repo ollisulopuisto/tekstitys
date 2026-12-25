@@ -131,7 +131,7 @@ def no_modal_message_boxes(monkeypatch):
         monkeypatch.setattr(QMessageBox, kind, record(kind))
 
     def run(box):
-        shown.append(("box", box.text()))
+        shown.append((box.icon().name.lower(), box.text()))
         return QMessageBox.StandardButton.Ok
 
     monkeypatch.setattr(QMessageBox, "exec", run)

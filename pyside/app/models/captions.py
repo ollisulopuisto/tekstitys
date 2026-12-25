@@ -1,11 +1,10 @@
 import bisect
 import json
-import os
-import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from app import files
 from app.models.project import VideoMetadata
 
 
@@ -975,17 +974,6 @@ class CaptionsFile:
         return json.dumps(self.to_dict(), indent=indent)
 
 
-def _free_name(damaged: Path) -> Path:
-    """Where a damaged captions file goes: beside itself, over no other file."""
-    number = 1
-    while True:
-        end = ".damaged" if number == 1 else f".damaged-{number}"
-        name = damaged.with_name(damaged.name + end)
-        if not name.exists():
-            return name
-        number += 1
-
-
 @dataclass
 class ProjectState:
     video: VideoMetadata | None = None
@@ -1152,27 +1140,7 @@ class ProjectState:
                 trim_end_ms=self.trim_end_ms,
                 thumbnail=self.thumbnail,
             )
-            # A failed write must leave the last good sidecar untouched.
-            temporary = None
-            try:
-                with tempfile.NamedTemporaryFile(
-                    mode="w",
-                    encoding="utf-8",
-                    dir=target.parent,
-                    prefix=f".{target.name}.",
-                    suffix=".tmp",
-                    delete=False,
-                ) as stream:
-                    temporary = Path(stream.name)
-                    stream.write(cf.to_json_str())
-                    stream.flush()
-                    os.fsync(stream.fileno())
-                if self.unreadable == target and target.exists():
-                    os.rename(target, _free_name(target))
-                os.replace(temporary, target)
-            finally:
-                if temporary is not None:
-                    temporary.unlink(missing_ok=True)
+            files.replace(target, cf.to_json_str(), self.unreadable == target)
             self.unreadable = None
             self.is_dirty = False
             return True
