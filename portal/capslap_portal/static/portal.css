@@ -385,6 +385,22 @@ form.feedback .row > * {
   color: #d97706;
 }
 
+.clash:empty {
+  display: none;
+}
+
+.clash {
+  margin: 8px 0;
+  padding: 8px 10px;
+  border: 1px solid var(--error);
+  border-radius: 8px;
+}
+
+.clash p {
+  margin: 4px 0 8px;
+  white-space: pre-wrap;
+}
+
 .who {
   display: flex;
   gap: 8px;

@@ -13,7 +13,7 @@ from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 
 from capslap_portal import app as portal
-from test_portal import ADMIN, AUTH, CAPTIONS, publish
+from test_portal import ADMIN, AUTH, CAPTIONS, publish, send_review
 
 MB = 1024 * 1024
 
@@ -118,11 +118,11 @@ def test_a_body_that_says_it_is_too_big_is_not_read(app):
 
 def test_a_client_cannot_fill_the_disk(client, tmp_path):
     out = publish(client)
-    base = f"/api/s/{out['seriesLink'].split('/')[-1]}"
-    review = f"{base}/videos/{out['video']['id']}/review"
+    token = out["seriesLink"].split("/")[-1]
+    base = f"/api/s/{token}"
     segment = {"startMs": 0, "endMs": 1, "text": "x" * (2 * MB)}
     big = json.dumps({"segments": [segment, segment]})
-    answers = [client.post(review, content=big) for _ in range(30)]
+    answers = [send_review(client, token, out["video"]["id"], big) for _ in range(30)]
     assert answers[0].status_code == 200
     assert answers[-1].status_code == 409
     assert "editor" in answers[-1].json()["error"]

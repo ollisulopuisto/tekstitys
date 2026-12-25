@@ -1,7 +1,7 @@
 // The client side of the portal: a series' episodes, an episode's videos,
 // caption checks and feedback. Everything is reached through the series link.
 
-import { h } from './dom.js'
+import { h, refusal } from './dom.js'
 import { postsEditor } from './posts.js'
 
 const STRINGS = {
@@ -68,7 +68,7 @@ const api = `/api/s/${token}`
 
 async function getJSON(url, options) {
   const response = await fetch(url, options)
-  if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error || response.statusText)
+  if (!response.ok) throw await refusal(response)
   return response.json()
 }
 
@@ -189,11 +189,11 @@ async function showEpisode() {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ ...text, author: who() }),
           }),
-        approve: (platform, approved) =>
+        approve: (platform, approved, basedOn) =>
           getJSON(`${api}/videos/${v.id}/posts/${platform}/approval`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ approved, author: who() }),
+            body: JSON.stringify({ approved, basedOn, author: who() }),
           }),
       })
     )

@@ -1,7 +1,7 @@
 // The editor's side: series and their secret links, episodes, videos, every
 // captions version (to import into Tekstitys) and all feedback.
 
-import { h } from './dom.js'
+import { h, refusal } from './dom.js'
 import { PLATFORMS } from './platforms.js'
 import { postsEditor } from './posts.js'
 
@@ -25,7 +25,7 @@ async function api(path, options = {}) {
     signOut()
     throw new Error('Wrong admin token.')
   }
-  if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error || response.statusText)
+  if (!response.ok) throw await refusal(response)
   return response
 }
 const json = async (path, options) => (await api(path, options)).json()
@@ -361,8 +361,8 @@ function postsBlock(v) {
           v.posts[platform] = post
           return post
         },
-        approve: async (platform, approved) => {
-          const post = await send('POST', `/api/admin/videos/${v.id}/posts/${platform}/approval`, { approved, author: 'Editor' })
+        approve: async (platform, approved, basedOn) => {
+          const post = await send('POST', `/api/admin/videos/${v.id}/posts/${platform}/approval`, { approved, basedOn, author: 'Editor' })
           v.posts[platform] = post
           return post
         },

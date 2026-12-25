@@ -22,6 +22,15 @@ and this project adheres to [Calendar Versioning](https://calver.org/) (`vYY.MM.
   over the new video's file.
 - A client's review with something wrong in it changes nothing. Before, some
   captions could change while the app said it could not read the review.
+- Review portal: a post text stays with its service when you switch tabs right
+  after typing.
+- Review portal: when two people change the same text or captions, neither writes
+  over the other. The page shows the other text and lets you choose. An approval
+  counts only for the text that was on the page.
+- Review portal: a video deleted during its upload, or uploaded twice at once, no
+  longer leaves a wrong or broken file.
+- Caption review page: opening an unreadable file over a password-protected one no
+  longer takes the password off.
 - The app quits at once while proofreading is running. With a one-hour English
   video it took over 20 seconds.
 

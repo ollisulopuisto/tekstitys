@@ -25,6 +25,11 @@ comes back.
   15-hashtag cap, Instagram's five hashtags, TikTok's 2200 for scheduling
   tools, and the part shown before "more". The limits are in
   `static/platforms.js`; the services change them now and then.
+- **Two people at once.** Texts, approvals and corrected captions say which
+  version they were made from. If someone has changed it since, the portal
+  refuses with 412 and nothing is written over: a text editor shows both texts
+  to choose from, an approval shows the new text, and the caption page asks to
+  download the file. Pages left open over a portal update must be reloaded.
 - **Feedback.** Free-form notes on the episode, optionally tied to a video and
   a moment in it.
 - **Admin** (`/admin`, with the admin token): series, their links, episodes,

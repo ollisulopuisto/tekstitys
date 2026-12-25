@@ -54,6 +54,8 @@ const STRINGS = {
     sending: 'Lähetetään…',
     sentToEditor: 'Lähetetty. Kiitos!',
     sendFailed: 'Lähetys epäonnistui. Lataa tiedosto ja lähetä se muuten.',
+    changedMeanwhile:
+      'Ei lähetetty: tekstitykset ovat muuttuneet sen jälkeen, kun avasit sivun. Lataa tiedostosi ja lähetä se tekijälle muuten. Uudet tekstitykset näet, kun lataat sivun uudelleen.',
     downloadSecondary: 'Lataa tiedostona',
     wrongPassword: 'Väärä salasana.',
     unlocking: 'Avataan…',
@@ -75,6 +77,8 @@ const EN = {
   sending: 'Sending…',
   sentToEditor: 'Sent. Thank you!',
   sendFailed: 'Sending failed. Download the file and send it another way.',
+  changedMeanwhile:
+    'Not sent: the captions have changed since you opened this page. Download your file and send it to the editor another way. To see the new captions, reload the page.',
   downloadSecondary: 'Download as a file',
   unlocking: 'Opening…',
 }
@@ -107,6 +111,7 @@ const state = {
   lock: null, // key of a password-locked file: the draft and the reply are locked too
   videoFromLink: false, // a linked video's URL says nothing about its file name
   submitUrl: null, // the review portal takes the reviewed file here (?submit=)
+  version: null, // which of the portal's captions these are, to send back with the review
 }
 const history = new History()
 
@@ -184,8 +189,7 @@ async function openCaptions(text, name) {
       $('load-error').textContent = ''
       return
     }
-    state.lock = null
-    setCaptions(parseCaptionsFile(text))
+    setCaptions(parseCaptionsFile(text), null)
     $('captions-status').textContent = name
     $('load-error').textContent = ''
   } catch (err) {
@@ -202,13 +206,12 @@ $('unlock').addEventListener('submit', async (e) => {
   try {
     const opened = await unlock(lockedFile.data, $('password').value)
     const file = parseCaptionsFile(opened.text)
-    state.lock = opened.lock
     $('password').value = ''
     $('unlock').hidden = true
     $('captions-status').textContent = lockedFile.name
     $('load-error').textContent = ''
     lockedFile = null
-    setCaptions(file)
+    setCaptions(file, opened.lock)
   } catch (err) {
     $('load-error').textContent = err instanceof WrongPassword ? t('wrongPassword') : `${t('notCaptions')} ${err.message}`
     $('password').select()
@@ -217,8 +220,11 @@ $('unlock').addEventListener('submit', async (e) => {
   }
 })
 
-function setCaptions(file) {
+// The lock belongs to the file: they change together, and only here. A file that
+// turns out unreadable must not take the lock off the one being edited.
+function setCaptions(file, lock) {
   state.file = file
+  state.lock = lock
   state.segments = structuredClone(file.segments)
   state.comments = {}
   maybeStart()
@@ -277,6 +283,7 @@ async function loadFromQuery() {
   try {
     if (captionsUrl && isSafeHttpUrl(captionsUrl, location.href)) {
       const response = await fetch(captionsUrl)
+      state.version = response.headers.get('Captions-Version')
       await openCaptions(await response.text(), decodeURIComponent(captionsUrl.split('/').pop()))
     }
   } catch (err) {
@@ -657,11 +664,19 @@ $('send').addEventListener('click', async () => {
     const file = currentReview()
     const response = await fetch(state.submitUrl, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        ...(state.version && { 'Captions-Version': state.version }),
+      },
       // The portal link is the protection here; the server reads the captions.
       body: JSON.stringify(file),
     })
+    if (response.status === 412) {
+      $('summary').textContent = t('changedMeanwhile')
+      return
+    }
     if (!response.ok) throw new Error(response.statusText)
+    state.version = response.headers.get('Captions-Version')
     $('summary').textContent = t('sentToEditor')
     try {
       // Sent is done: the next visit starts from what the editor has.

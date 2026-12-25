@@ -11,6 +11,7 @@ import hmac
 import json
 import os
 import re
+import secrets
 import sqlite3
 import urllib.parse
 from dataclasses import dataclass
@@ -37,6 +38,8 @@ MAX_CLIENT_BYTES = 512 * 1024
 # reviews fit; the editor's own versions are not counted.
 MAX_REVIEW_BYTES_PER_VIDEO = 50 * 1024 * 1024
 MAX_FEEDBACK_PER_EPISODE = 1000
+# Which captions a review page got, and so which its review was made from.
+VERSION_HEADER = "Captions-Version"
 # The largest number SQLite keeps.
 MAX_INT = 2**63 - 1
 
@@ -89,11 +92,15 @@ class PostText(BaseModel):
     title: str = Field(default="", max_length=1000)
     body: str = Field(default="", max_length=70_000)
     author: str = Field(default="", max_length=100)
+    # The updatedAt of the text this one was made from; None when there was none.
+    based_on: float | None = Field(default=None, alias="basedOn")
 
 
 class Approval(BaseModel):
     approved: bool
     author: str = Field(default="", max_length=100)
+    # The updatedAt of the text that was read.
+    based_on: float | None = Field(default=None, alias="basedOn")
 
 
 class Platforms(BaseModel):
@@ -108,6 +115,14 @@ class Feedback(BaseModel):
 
 
 # ── Helpers ──────────────────────────────────────────────────────────────────
+
+
+class Changed(Exception):
+    """Someone changed it after this page was opened: nothing is written over it."""
+
+    def __init__(self, post: dict | None = None):
+        super().__init__()
+        self.post = post
 
 
 def _row(row: sqlite3.Row | None, what: str) -> sqlite3.Row:
@@ -225,6 +240,8 @@ def create_app(settings: Settings) -> FastAPI:
     settings.data_dir.mkdir(parents=True, exist_ok=True)
     videos_dir = settings.data_dir / "videos"
     videos_dir.mkdir(exist_ok=True)
+    for broken_upload in videos_dir.glob("*.part"):
+        broken_upload.unlink(missing_ok=True)
     db_path = settings.data_dir / "portal.sqlite3"
     first = db.connect(db_path)  # creates the schema
     db.migrate(first)
@@ -352,52 +369,45 @@ def create_app(settings: Settings) -> FastAPI:
     def save_post(c, video_id: int, platform: str, text: PostText) -> dict:
         """Store a post text; a changed text needs approving again."""
         check_platform(platform)
-        old = c.execute(
-            "SELECT title, body FROM posts WHERE video_id=? AND platform=?",
-            (video_id, platform),
-        ).fetchone()
-        changed = old is None or (old["title"], old["body"]) != (text.title, text.body)
-        if old is None:
+        with db.transaction(c):
+            old = posts_of(c, video_id).get(platform)
+            if old and (old["title"], old["body"]) == (text.title, text.body):
+                return old
+            if text.based_on != (old and old["updatedAt"]):
+                raise Changed(old)
             c.execute(
-                "INSERT INTO posts (video_id, platform) VALUES (?, ?)",
-                (video_id, platform),
-            )
-        if changed:
-            c.execute(
-                """UPDATE posts SET title=?, body=?, updated_by=?, updated_at=?,
-                   approved_by=NULL, approved_at=NULL
-                   WHERE video_id=? AND platform=?""",
+                """INSERT OR REPLACE INTO posts
+                   (video_id, platform, title, body, updated_by, updated_at)
+                   VALUES (?,?,?,?,?,?)""",
                 (
+                    video_id,
+                    platform,
                     text.title,
                     text.body,
                     text.author.strip(),
                     db.now(),
+                ),
+            )
+            return posts_of(c, video_id)[platform]
+
+    def approve_post(c, video_id: int, platform: str, approval: Approval) -> dict:
+        check_platform(platform)
+        with db.transaction(c):
+            post = posts_of(c, video_id).get(platform)
+            if post is None:
+                raise HTTPException(409, "There is no text to approve yet.")
+            if approval.based_on != post["updatedAt"]:
+                raise Changed(post)
+            c.execute(
+                "UPDATE posts SET approved_by=?, approved_at=? WHERE video_id=? AND platform=?",
+                (
+                    approval.author.strip() if approval.approved else None,
+                    db.now() if approval.approved else None,
                     video_id,
                     platform,
                 ),
             )
-        return posts_of(c, video_id)[platform]
-
-    def approve_post(c, video_id: int, platform: str, approval: Approval) -> dict:
-        check_platform(platform)
-        if (
-            c.execute(
-                "SELECT 1 FROM posts WHERE video_id=? AND platform=?",
-                (video_id, platform),
-            ).fetchone()
-            is None
-        ):
-            raise HTTPException(409, "There is no text to approve yet.")
-        c.execute(
-            "UPDATE posts SET approved_by=?, approved_at=? WHERE video_id=? AND platform=?",
-            (
-                approval.author.strip() if approval.approved else None,
-                db.now() if approval.approved else None,
-                video_id,
-                platform,
-            ),
-        )
-        return posts_of(c, video_id)[platform]
+            return posts_of(c, video_id)[platform]
 
     def feedback_of(c, episode_id: int) -> list[dict]:
         rows = c.execute(
@@ -510,8 +520,11 @@ def create_app(settings: Settings) -> FastAPI:
     @app.get("/api/s/{token}/videos/{video_id}/captions")
     def client_captions(token: str, video_id: int, c=Depends(conn)):
         client_video(token, video_id, c)
+        latest = latest_captions(c, video_id)
         return Response(
-            latest_captions(c, video_id)["body"], media_type="application/json"
+            latest["body"],
+            media_type="application/json",
+            headers={VERSION_HEADER: str(latest["id"])},
         )
 
     @app.post("/api/s/{token}/videos/{video_id}/review")
@@ -522,26 +535,31 @@ def create_app(settings: Settings) -> FastAPI:
         raw = await _read_json_body(request)
         data = _parse_captions(raw)
         body = _check_captions(data)
-        current = json.loads(latest_captions(c, video_id)["body"])
-        if len(data["segments"]) != len(current.get("segments", [])):
-            raise HTTPException(
-                409, "These captions were made from a different version."
-            )
-        (kept,) = c.execute(
-            "SELECT COALESCE(SUM(LENGTH(CAST(body AS BLOB))), 0) FROM captions"
-            " WHERE video_id=? AND source='review'",
-            (video_id,),
-        ).fetchone()
-        if kept + len(body.encode()) > MAX_REVIEW_BYTES_PER_VIDEO:
-            raise HTTPException(
-                409, "This video has too many corrections already. Ask the editor."
-            )
         author = str((data.get("review") or {}).get("reviewer", ""))[:100]
-        c.execute(
-            "INSERT INTO captions (video_id, source, author, body, created_at) VALUES (?,?,?,?,?)",
-            (video_id, "review", author, body, db.now()),
-        )
-        return {"ok": True}
+        with db.transaction(c):
+            latest = latest_captions(c, video_id)
+            if request.headers.get(VERSION_HEADER) != str(latest["id"]):
+                raise Changed()
+            current = json.loads(latest["body"])
+            if len(data["segments"]) != len(current.get("segments", [])):
+                raise HTTPException(
+                    409, "These captions were made from a different version."
+                )
+            (kept,) = c.execute(
+                "SELECT COALESCE(SUM(LENGTH(CAST(body AS BLOB))), 0) FROM captions"
+                " WHERE video_id=? AND source='review'",
+                (video_id,),
+            ).fetchone()
+            if kept + len(body.encode()) > MAX_REVIEW_BYTES_PER_VIDEO:
+                raise HTTPException(
+                    409, "This video has too many corrections already. Ask the editor."
+                )
+            new = c.execute(
+                "INSERT INTO captions (video_id, source, author, body, created_at) VALUES (?,?,?,?,?)",
+                (video_id, "review", author, body, db.now()),
+            )
+        # The page goes on from its own review, and can send it again.
+        return JSONResponse({"ok": True}, headers={VERSION_HEADER: str(new.lastrowid)})
 
     @app.put("/api/s/{token}/videos/{video_id}/posts/{platform}")
     def client_post(
@@ -698,18 +716,24 @@ def create_app(settings: Settings) -> FastAPI:
             c, c.execute("SELECT * FROM series WHERE id=?", (series_id,)).fetchone()
         )
 
-    def remove_files(c, where: str, arg: int) -> None:
-        for (vid,) in c.execute(
-            f"SELECT v.id FROM videos v JOIN episodes e ON e.id=v.episode_id WHERE {where}",
-            (arg,),
-        ):
-            video_path(vid).unlink(missing_ok=True)
+    def delete(c, table: str, videos: str, number: int) -> dict:
+        """Delete a row with all that hangs on it, then its videos' files. In this
+        order an upload that ends meanwhile either has its file deleted here, or
+        finds its video gone."""
+        with db.transaction(c):
+            gone = c.execute(
+                "SELECT v.id FROM videos v JOIN episodes e ON e.id=v.episode_id"
+                f" WHERE {videos}=?",
+                (number,),
+            ).fetchall()
+            c.execute(f"DELETE FROM {table} WHERE id=?", (number,))
+        for (video_id,) in gone:
+            video_path(video_id).unlink(missing_ok=True)
+        return {"ok": True}
 
     @app.delete("/api/admin/series/{series_id}", dependencies=A)
     def admin_delete_series(series_id: int, c=Depends(conn)):
-        remove_files(c, "e.series_id=?", series_id)
-        c.execute("DELETE FROM series WHERE id=?", (series_id,))
-        return {"ok": True}
+        return delete(c, "series", "e.series_id", series_id)
 
     @app.post("/api/admin/series/{series_id}/episodes", dependencies=A)
     def admin_new_episode(series_id: int, body: Title, c=Depends(conn)):
@@ -728,9 +752,7 @@ def create_app(settings: Settings) -> FastAPI:
 
     @app.delete("/api/admin/episodes/{episode_id}", dependencies=A)
     def admin_delete_episode(episode_id: int, c=Depends(conn)):
-        remove_files(c, "e.id=?", episode_id)
-        c.execute("DELETE FROM episodes WHERE id=?", (episode_id,))
-        return {"ok": True}
+        return delete(c, "episodes", "e.id", episode_id)
 
     @app.post("/api/admin/episodes/{episode_id}/videos", dependencies=A)
     def admin_new_video(episode_id: int, body: NewVideo, c=Depends(conn)):
@@ -738,19 +760,22 @@ def create_app(settings: Settings) -> FastAPI:
             c.execute("SELECT id FROM episodes WHERE id=?", (episode_id,)).fetchone(),
             "episode",
         )
-        return admin_video_json(c, create_video(c, episode_id, body))
+        with db.transaction(c):
+            return admin_video_json(c, create_video(c, episode_id, body))
 
     @app.post("/api/admin/publish", dependencies=A)
     def admin_publish(body: Publish, c=Depends(conn)):
         """One call for the desktop app: series and episode by title, made when new."""
-        s = c.execute(
-            "SELECT * FROM series WHERE title=? COLLATE NOCASE", (body.series.strip(),)
-        ).fetchone() or create_series(c, body.series)
-        e = c.execute(
-            "SELECT * FROM episodes WHERE series_id=? AND title=? COLLATE NOCASE",
-            (s["id"], body.episode.strip()),
-        ).fetchone() or create_episode(c, s["id"], body.episode)
-        v = create_video(c, e["id"], body)
+        with db.transaction(c):
+            s = c.execute(
+                "SELECT * FROM series WHERE title=? COLLATE NOCASE",
+                (body.series.strip(),),
+            ).fetchone() or create_series(c, body.series)
+            e = c.execute(
+                "SELECT * FROM episodes WHERE series_id=? AND title=? COLLATE NOCASE",
+                (s["id"], body.episode.strip()),
+            ).fetchone() or create_episode(c, s["id"], body.episode)
+            v = create_video(c, e["id"], body)
         return {
             "video": admin_video_json(c, v),
             "seriesLink": f"/s/{s['token']}",
@@ -799,7 +824,8 @@ def create_app(settings: Settings) -> FastAPI:
             "video",
         )
         final = video_path(video_id)
-        partial = final.with_suffix(".part")
+        # A name of its own: another upload to the same video must not mix in.
+        partial = videos_dir / f"{video_id}.{secrets.token_hex(8)}.part"
         size = 0
         try:
             with partial.open("wb") as out:
@@ -815,7 +841,12 @@ def create_app(settings: Settings) -> FastAPI:
             partial.unlink(missing_ok=True)
             raise HTTPException(422, "Empty upload.")
         partial.replace(final)
-        c.execute("UPDATE videos SET size=?, uploaded=1 WHERE id=?", (size, video_id))
+        kept = c.execute(
+            "UPDATE videos SET size=?, uploaded=1 WHERE id=?", (size, video_id)
+        )
+        if not kept.rowcount:
+            final.unlink(missing_ok=True)
+            raise HTTPException(404, "The video was deleted during the upload.")
         return {"ok": True, "size": size}
 
     @app.get("/api/admin/videos/{video_id}/file", dependencies=A)
@@ -872,9 +903,7 @@ def create_app(settings: Settings) -> FastAPI:
 
     @app.delete("/api/admin/videos/{video_id}", dependencies=A)
     def admin_delete_video(video_id: int, c=Depends(conn)):
-        video_path(video_id).unlink(missing_ok=True)
-        c.execute("DELETE FROM videos WHERE id=?", (video_id,))
-        return {"ok": True}
+        return delete(c, "videos", "v.id", video_id)
 
     @app.delete("/api/admin/feedback/{feedback_id}", dependencies=A)
     def admin_delete_feedback(feedback_id: int, c=Depends(conn)):
@@ -905,6 +934,11 @@ def create_app(settings: Settings) -> FastAPI:
     @app.exception_handler(HTTPException)
     async def errors(_request: Request, exc: HTTPException):
         return JSONResponse({"error": exc.detail}, status_code=exc.status_code)
+
+    @app.exception_handler(Changed)
+    async def changed(_request: Request, exc: Changed):
+        said = "This has changed since the page was opened."
+        return JSONResponse({"error": said, "post": exc.post}, status_code=412)
 
     @app.exception_handler(OverflowError)
     async def too_big_a_number(_request: Request, _exc: OverflowError):
