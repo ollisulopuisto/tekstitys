@@ -12,7 +12,17 @@ and this project adheres to [Calendar Versioning](https://calver.org/) (`vYY.MM.
   project it is based on.
 - The licences of the bundled fonts come with the app.
 
+### Fixed
+- Playing the video no longer edits the project. Each caption the playhead came
+  to was re-timed, which could shorten overlapping captions, left the project
+  unsaved and filled the undo history.
+- The app quits at once while proofreading is running. With a one-hour English
+  video it took over 20 seconds.
+
 ### Changed
+- Long projects are quicker: in a one-hour video, moving to another place is about
+  ten times faster and each edit takes a third of the time. Undo no longer keeps a
+  full copy of the project for every edit.
 - The download is about a third smaller, and the installed app about 40 MB. The
   speech engine also starts faster, as it no longer unpacks itself every time.
 - Komika Axis and THE BOLD FONT are no longer in the app, as their licences did

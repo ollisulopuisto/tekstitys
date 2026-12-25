@@ -18,12 +18,29 @@ class History:
         self.nodes = [Node(deepcopy(value))]
         self.current = 0
 
+    @staticmethod
+    def _kept(value: dict[str, Any], before: dict[str, Any]) -> dict[str, Any]:
+        """A copy of `value` that shares with `before` each caption that is the
+        same in both, wherever it is now. A step then takes the memory of what it
+        changed, not of the whole project. Nodes are never changed in place."""
+        same: dict[Any, list] = {}
+        for segment in before.get("segments", ()):
+            same.setdefault(segment.get("text"), []).append(segment)
+        kept = {k: deepcopy(v) for k, v in value.items() if k != "segments"}
+        if "segments" in value:
+            kept["segments"] = [
+                next((s for s in same.get(new.get("text"), ()) if s == new), None)
+                or deepcopy(new)
+                for new in value["segments"]
+            ]
+        return kept
+
     def record(self, value: dict[str, Any]) -> None:
         if value == self.nodes[self.current].value:
             return
         parent = self.current
         self.current = len(self.nodes)
-        self.nodes.append(Node(deepcopy(value), parent))
+        self.nodes.append(Node(self._kept(value, self.nodes[parent].value), parent))
         self.nodes[parent].children.append(self.current)
         self.nodes[parent].preferred = self.current
 

@@ -115,7 +115,7 @@ def test_worker_starts_only_latest_pending_request(qtbot, monkeypatch):
 
     seen = []
     monkeypatch.setattr(
-        w, "check_snapshot", lambda cues, mode: seen.append(cues) or ((),)
+        w, "check_snapshot", lambda cues, mode, stopped: seen.append(cues) or ((),)
     )
     reader = Proofreader()
     reader.request((p.Cue("old"),), "errors")

@@ -440,7 +440,7 @@ def test_caption_panel_spell_spans_and_replacement(qtbot, monkeypatch):
     from app.services.proofreading import Issue
     import app.services.proofreading_worker as worker
 
-    def check(cues, mode):
+    def check(cues, mode, stopped):
         return tuple(
             (Issue(8, 15, "Spelling", ("kauppa",), "spelling"),)
             if "kaupppa" in cue.text

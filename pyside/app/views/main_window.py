@@ -6,6 +6,7 @@ import os
 import subprocess
 import threading
 from collections import deque
+from dataclasses import replace
 from pathlib import Path
 
 
@@ -268,21 +269,22 @@ class MainWindow(QMainWindow):
         self._record_history()
 
     def _snapshot(self) -> dict:
-        snapshot = CaptionsFile(
-            segments=self.project.segments,
+        # Loading a caption without word times gives it some. Do so here too, or
+        # going back to a step would look like a new edit.
+        segments = []
+        for segment in self.project.segments:
+            if segment.text and not segment.words:
+                segment = replace(segment)
+                segment.update_text(segment.text)
+            segments.append(segment)
+        return CaptionsFile(
+            segments=segments,
             position_overrides=self.project.position_overrides,
             style=self.project.style,
             trim_start_ms=self.timeline.trim_start_ms,
             trim_end_ms=self.timeline.trim_end_ms,
             thumbnail=self.project.thumbnail,
         ).to_dict()
-        # Loading legacy/plain cues synthesizes word spans. Canonicalize both
-        # sides so restoring a node cannot create a spurious new branch.
-        normalized = CaptionsFile.from_dict(snapshot)
-        for segment in normalized.segments:
-            if not segment.words and segment.text:
-                segment.update_text(segment.text)
-        return normalized.to_dict()
 
     def _history_key(self) -> str:
         return self.project.video_path or ""
@@ -2863,6 +2865,7 @@ class MainWindow(QMainWindow):
         self.perf_timer.stop()
         self._layout_timer.stop()
         self._layer_timer.stop()
+        self.caption_panel.proofreader.close()
         self.player.release()
         self.core.close()
         super().closeEvent(event)
