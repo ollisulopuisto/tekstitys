@@ -234,8 +234,8 @@ jobs:
           BIN="pyside/dist/Tekstitys.app/Contents/Frameworks/rust/bin"
           "$BIN/ffmpeg" -version >/dev/null
           "$BIN/ffprobe" -version >/dev/null
-          # A trial build also downloads the speech model and transcribes: the
-          # signed worker must be able to load the runtime it downloads.
+          # A trial build also downloads the speech model and transcribes, on the
+          # processor: the signed worker must be able to load what it downloads.
           python3 scripts/ci/worker_smoke.py \
             pyside/dist/Tekstitys.app/Contents/MacOS/orukeet-worker \
             ${{ github.event_name == 'workflow_dispatch' && '--model' || '' }}
