@@ -143,5 +143,6 @@ def test_a_client_never_gets_the_text_of_a_service_the_video_does_not_go_to(
     assert [asked for asked, text in answers.items() if "text for x" in text] == []
 
     # The editor still has it, and it is there again when the service is ticked.
-    r = client.get(f"/api/admin/series/{out['series']['id']}", headers=AUTH)
+    (series,) = client.get("/api/admin/series", headers=AUTH).json()
+    r = client.get(f"/api/admin/series/{series['id']}", headers=AUTH)
     assert "text for x" in r.text

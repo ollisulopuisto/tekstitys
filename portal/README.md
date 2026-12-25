@@ -49,11 +49,16 @@ PORTAL_ADMIN_TOKEN=$(openssl rand -hex 24) uv run capslap-portal
 | `PORTAL_HOST` / `PORTAL_PORT` | `127.0.0.1` / `8080` | Where to listen |
 | `PORTAL_MAX_UPLOAD_MB` | `8192` | Largest video accepted |
 
-It speaks plain HTTP; put it behind HTTPS.
+It speaks plain HTTP; put it behind HTTPS. The app sends its token over plain
+HTTP only to a portal on the same computer, and the portal tells browsers to use
+HTTPS from their first visit on.
 
-The editor's key and the size of a request are checked before its body is read.
-A series link can leave at most 50 MB of corrected captions per video and 1000
-notes per episode; the editor's own versions are not counted. A new route gets
+Requests are not logged, as a client's link is in every one of them. A proxy in
+front that logs requests keeps the links in its own log.
+
+The key or the link, and the size of a request, are checked before its body is
+read. A series link can leave at most 500 corrected captions (50 MB) per video and
+1000 notes per episode; the editor's own versions are not counted. A new route gets
 its limit from `Gate` in `app.py`, and `tests/test_limits.py` goes over all of
 them.
 
@@ -87,7 +92,9 @@ cp portal/podman/*.container portal/podman/*.volume portal/podman/*.network \
 cp portal/podman/Caddyfile ~/.config/capslap-portal/
 cp portal/podman/portal.env.example ~/.config/capslap-portal/portal.env
 chmod 600 ~/.config/capslap-portal/portal.env
-$EDITOR ~/.config/capslap-portal/portal.env     # token (openssl rand -hex 24) and domain
+$EDITOR ~/.config/capslap-portal/portal.env     # token (openssl rand -hex 24)
+cp portal/podman/caddy.env.example ~/.config/capslap-portal/caddy.env
+$EDITOR ~/.config/capslap-portal/caddy.env      # domain
 
 # 4. Start.
 systemctl --user daemon-reload

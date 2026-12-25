@@ -14,6 +14,8 @@ import re
 import secrets
 import sqlite3
 import urllib.parse
+from collections.abc import Callable
+from contextlib import closing
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -22,6 +24,7 @@ from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
+from starlette.concurrency import run_in_threadpool
 
 from capslap_portal import db
 
@@ -37,6 +40,7 @@ MAX_CLIENT_BYTES = 512 * 1024
 # What the holder of a link can make the server keep. Hundreds of ordinary
 # reviews fit; the editor's own versions are not counted.
 MAX_REVIEW_BYTES_PER_VIDEO = 50 * 1024 * 1024
+MAX_REVIEWS_PER_VIDEO = 500
 MAX_FEEDBACK_PER_EPISODE = 1000
 # Which captions a review page got, and so which its review was made from.
 VERSION_HEADER = "Captions-Version"
@@ -190,14 +194,16 @@ def _is_admin(authorization: bytes, admin_token: str) -> bool:
 
 class Gate:
     """Decides, before any of a request's body is read, whether to read it and
-    how much. A route's own checks come too late: its body is in memory by then."""
+    how much. A route's own checks come too late: its body is in memory by then, or
+    is still coming, as slowly as its sender likes."""
 
     UPLOAD = re.compile(r"/api/admin/videos/[^/]+/file/?")
     REVIEW = re.compile(r"/api/s/[^/]+/videos/[^/]+/review/?")
 
-    def __init__(self, app, admin_token: str):
+    def __init__(self, app, admin_token: str, is_link: Callable[[str], bool]):
         self.app = app
         self.admin_token = admin_token
+        self.is_link = is_link
 
     def limit(self, method: str, path: str) -> int | None:
         if method == "PUT" and self.UPLOAD.fullmatch(path):
@@ -223,6 +229,11 @@ class Gate:
         if says.isdigit() and int(says) > limit:
             refusal = JSONResponse({"error": "The request is too large."}, 413)
             return await refusal(scope, receive, send)
+        if path.startswith("/api/s/"):
+            token = path.split("/")[3]
+            if not await run_in_threadpool(self.is_link, token):
+                refusal = JSONResponse({"error": "No such series."}, 404)
+                return await refusal(scope, receive, send)
         size = 0
 
         async def receive_within_limit():
@@ -250,12 +261,25 @@ def create_app(settings: Settings) -> FastAPI:
     app = FastAPI(
         title="Videoiden hyväksyntä", docs_url=None, redoc_url=None, openapi_url=None
     )
+
+    def is_link(token: str) -> bool:
+        with closing(db.connect(db_path)) as c:
+            found = c.execute("SELECT 1 FROM series WHERE token=?", (token,))
+            return token.isascii() and found.fetchone() is not None
+
     # Before the headers' middleware, which so covers the gate's refusals too.
-    app.add_middleware(Gate, admin_token=settings.admin_token)
+    app.add_middleware(Gate, admin_token=settings.admin_token, is_link=is_link)
 
     @app.middleware("http")
     async def private_headers(request: Request, call_next):
         response = await call_next(request)
+        # Behind a proxy the portal can be asked over plain http, and a redirect
+        # to a whole address would then lead there, the secret link in it.
+        if where := response.headers.get("Location"):
+            to = urllib.parse.urlsplit(where)
+            path = "/" + to.path.lstrip("/")
+            response.headers["Location"] = path + (f"?{to.query}" if to.query else "")
+        response.headers["Strict-Transport-Security"] = "max-age=31536000"
         # The link is the key: keep it out of Referer headers and search engines.
         response.headers["Referrer-Policy"] = "no-referrer"
         response.headers["X-Robots-Tag"] = "noindex, nofollow"
@@ -492,6 +516,11 @@ def create_app(settings: Settings) -> FastAPI:
         )
         return s, v
 
+    def client_platform(token: str, video_id: int, platform: str, c) -> None:
+        _, v = client_video(token, video_id, c)
+        if platform not in platforms_of(v):
+            raise HTTPException(404, "This video doesn't go to that service.")
+
     @app.get("/api/s/{token}")
     def client_series(token: str, c=Depends(conn)):
         s = series_by_token(token, c)
@@ -509,6 +538,9 @@ def create_app(settings: Settings) -> FastAPI:
         )
         out = episode_json(c, e, f"/api/s/{token}")
         out["videos"] = [v for v in out["videos"] if v["ready"]]
+        for v in out["videos"]:
+            # A text for a service that was unticked is the editor's own business.
+            v["posts"] = {p: t for p, t in v["posts"].items() if p in v["platforms"]}
         out["series"] = s["title"]
         return out
 
@@ -545,12 +577,16 @@ def create_app(settings: Settings) -> FastAPI:
                 raise HTTPException(
                     409, "These captions were made from a different version."
                 )
-            (kept,) = c.execute(
-                "SELECT COALESCE(SUM(LENGTH(CAST(body AS BLOB))), 0) FROM captions"
+            (reviews, kept) = c.execute(
+                "SELECT COUNT(*), COALESCE(SUM(LENGTH(CAST(body AS BLOB))), 0)"
+                " FROM captions"
                 " WHERE video_id=? AND source='review'",
                 (video_id,),
             ).fetchone()
-            if kept + len(body.encode()) > MAX_REVIEW_BYTES_PER_VIDEO:
+            if (
+                reviews >= MAX_REVIEWS_PER_VIDEO
+                or kept + len(body.encode()) > MAX_REVIEW_BYTES_PER_VIDEO
+            ):
                 raise HTTPException(
                     409, "This video has too many corrections already. Ask the editor."
                 )
@@ -565,16 +601,14 @@ def create_app(settings: Settings) -> FastAPI:
     def client_post(
         token: str, video_id: int, platform: str, text: PostText, c=Depends(conn)
     ):
-        _, v = client_video(token, video_id, c)
-        if platform not in platforms_of(v):
-            raise HTTPException(404, "This video doesn't go to that service.")
+        client_platform(token, video_id, platform, c)
         return save_post(c, video_id, platform, text)
 
     @app.post("/api/s/{token}/videos/{video_id}/posts/{platform}/approval")
     def client_approve(
         token: str, video_id: int, platform: str, approval: Approval, c=Depends(conn)
     ):
-        client_video(token, video_id, c)
+        client_platform(token, video_id, platform, c)
         return approve_post(c, video_id, platform, approval)
 
     @app.post("/api/s/{token}/episodes/{episode_id}/feedback")

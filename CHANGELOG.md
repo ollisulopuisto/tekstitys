@@ -12,7 +12,35 @@ and this project adheres to [Calendar Versioning](https://calver.org/) (`vYY.MM.
   project it is based on.
 - The licences of the bundled fonts come with the app.
 
+### Security
+- The app sends the review portal's admin token only to an https address, or to a
+  portal on the same computer. A portal set with an http address elsewhere has to
+  get an https one.
+- A client's words are shown as they were written. A link in them is never opened
+  from the app.
+- A damaged or made-up captions file can no longer add text to a video that the
+  caption list does not show.
+- The video and speech engine of the packaged app uses the tools that come with it,
+  whatever is set in the environment. It no longer writes its error log to a fixed
+  place in a shared folder.
+- Review portal: clients' secret links are no longer in the server's log, and no
+  redirect leads to an unprotected address with the link in it. Browsers are told
+  to use https.
+- Review portal: a client no longer gets the texts of services the video does not
+  go to.
+- Review portal: nothing is read from someone without a real link, and a link can
+  leave at most 500 corrected captions per video.
+- Review portal under Podman: Caddy no longer gets the admin token. Its settings
+  are now in a file of their own, `caddy.env`; see the README before you update the
+  units.
+
 ### Fixed
+- A caption style or time that makes no sense no longer leaves Render waiting for
+  ever. The render ends, or the app says what went wrong.
+- A damaged file of saved styles no longer stops the app from starting, and is not
+  written over. The app says so, and keeps the file under another name.
+- Publishing ends with a message whatever the portal answers, instead of showing
+  "Publishing…" for ever.
 - Playing the video no longer edits the project. Each caption the playhead came
   to was re-timed, which could shorten overlapping captions, left the project
   unsaved and filled the undo history.
