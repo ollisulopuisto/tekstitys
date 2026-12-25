@@ -30,8 +30,13 @@ class WhatIsLeftOut(unittest.TestCase):
             QT + "translations/qtbase_de.qm",
             "QtQuick",
             "libvoikko.dylib",
-            "libhfstospell.11.dylib",
-            "libicudata.79.dylib",
+            "voikko/lib/libhfstospell.11.dylib",
+            "voikko/lib/libicudata.79.dylib",
+            # whisper-cli loads libwhisper.1 and the libraries with a .0.
+            "rust/bin/lib/libinternal/libwhisper.dylib",
+            "rust/bin/lib/libinternal/libwhisper.1.7.6.dylib",
+            "rust/bin/lib/libinternal/libggml.dylib",
+            "libggml-metal.dylib",
         ):
             with self.subTest(name=name):
                 self.assertTrue(self.left_out(name))
@@ -39,8 +44,13 @@ class WhatIsLeftOut(unittest.TestCase):
     def test_parts_the_app_uses_stay(self):
         for name in (
             "voikko/lib/libvoikko.1.dylib",
-            "voikko/lib/libicudata.79.dylib",
-            "voikko/lib/libhfstospell.11.dylib",
+            # The one in voikko/lib looks for these here, not beside itself.
+            "libhfstospell.11.dylib",
+            "libicuuc.79.dylib",
+            "libicudata.79.dylib",
+            "rust/bin/lib/libinternal/libwhisper.1.dylib",
+            "rust/bin/lib/libinternal/libggml.0.dylib",
+            "libggml-metal.0.dylib",
             QT + "lib/QtGui.framework/Versions/A/QtGui",
             QT + "lib/QtMultimedia.framework/Versions/A/QtMultimedia",
             QT + "plugins/multimedia/libffmpegmediaplugin.dylib",
@@ -91,6 +101,25 @@ class TheDiskImage(unittest.TestCase):
         for tool in ("ffmpeg", "ffprobe"):
             self.assertIn(f'"$BIN/{tool}" -version', text)
         self.assertIn("scripts/ci/worker_smoke.py", text)
+
+    def test_the_release_follows_the_libraries_before_it_signs(self):
+        text = (ROOT / ".github/workflows/release.yml").read_text("utf-8")
+        check = text.index("scripts/ci/check_bundle_libraries.py")
+        self.assertLess(check, text.index("- name: Import Developer ID certificate"))
+
+    def test_the_sources_come_beside_the_image_and_not_in_it(self):
+        """The GPL asks for the sources in the same place as the app: the release
+        page, with a word on where they are."""
+        text = (ROOT / ".github/workflows/release.yml").read_text("utf-8")
+        name = "proofreading-corresponding-sources.tar.gz"
+        self.assertNotIn(f"installer/{name}", text)
+        upload = text.index("- name: Upload build artifact")
+        publish = text.index("- name: Create GitHub Release")
+        self.assertIn(f"pyside/dist/{name}", text[upload:publish])
+        self.assertIn(f'test -s "artifacts/{name}"', text[upload:publish])
+        self.assertIn(name, text[publish:])
+        notice = ROOT / "scripts/voikko/ci_collect_macos.py"
+        self.assertIn(name, notice.read_text("utf-8"))
 
     def check(self, make):
         spec = importlib.util.spec_from_file_location("check_bundle_size", CHECK)
