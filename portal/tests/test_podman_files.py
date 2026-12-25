@@ -53,11 +53,27 @@ def test_the_portal_keeps_its_data_where_the_image_keeps_it():
     assert "Volume=capslap-portal-data.volume:/data" in read("capslap-portal.container")
 
 
-def test_the_env_example_names_what_the_units_and_caddyfile_read():
-    example = read("portal.env.example")
-    assert re.search(r"^PORTAL_ADMIN_TOKEN=", example, re.MULTILINE)
-    assert re.search(r"^PORTAL_DOMAIN=", example, re.MULTILINE)
+def environment(unit: str) -> dict[str, str]:
+    """What a unit's settings file holds, by the example for it."""
+    file = setting(read(unit), "EnvironmentFile").rsplit("/", 1)[1]
+    lines = read(f"{file}.example").splitlines()
+    return dict(line.split("=", 1) for line in lines if "=" in line and line[0] != "#")
+
+
+def test_the_env_examples_name_what_the_units_and_caddyfile_read():
+    assert "PORTAL_ADMIN_TOKEN" in environment("capslap-portal.container")
+    assert "PORTAL_DOMAIN" in environment("capslap-caddy.container")
     assert "{$PORTAL_DOMAIN}" in read("Caddyfile")
+
+
+def test_only_the_portal_itself_gets_the_admin_token():
+    units = [path.name for path in PODMAN.glob("*.container")]
+    assert len(units) == 2
+    holding = [unit for unit in units if "PORTAL_ADMIN_TOKEN" in environment(unit)]
+    assert holding == ["capslap-portal.container"]
+    services = (PODMAN.parent / "compose.yaml").read_text().split("\n  caddy:")
+    assert "PORTAL_ADMIN_TOKEN" in services[0]
+    assert "PORTAL_ADMIN_TOKEN" not in services[1]
 
 
 def test_caddy_waits_for_the_portal_and_both_start_at_login():
@@ -67,9 +83,13 @@ def test_caddy_waits_for_the_portal_and_both_start_at_login():
         assert "WantedBy=default.target" in read(unit)
 
 
-def test_the_units_read_the_same_env_file_the_readme_tells_to_create():
-    for unit in ("capslap-portal.container", "capslap-caddy.container"):
-        assert (
-            setting(read(unit), "EnvironmentFile")
-            == "%h/.config/capslap-portal/portal.env"
+def test_the_units_read_the_env_files_the_readme_tells_to_create():
+    readme = (PODMAN.parent / "README.md").read_text()
+    for unit in PODMAN.glob("*.container"):
+        file = setting(unit.read_text(), "EnvironmentFile").replace("%h", "~")
+        assert file.startswith("~/.config/capslap-portal/")
+        example = f"portal/podman/{file.rsplit('/', 1)[1]}.example"
+        assert f"cp {example} {file}" in " ".join(readme.split()), unit.name
+        assert f"chmod 600 {file}" in readme or "TOKEN" not in read(
+            example.rsplit("/", 1)[1]
         )

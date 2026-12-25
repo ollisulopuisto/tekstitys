@@ -2,6 +2,7 @@
 stand-in server that speaks the portal's editor API."""
 
 import json
+import socketserver
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
@@ -117,6 +118,141 @@ def test_portal_url_scheme_validation():
     assert p1.url == "http://localhost:8000"
     p2 = Portal("https://portal.example.com/", TOKEN)
     assert p2.url == "https://portal.example.com"
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "http://portal.example.com",
+        "HTTP://portal.example.com",
+        "http://192.168.1.5:8080",
+        "http://localhost.example.com",
+        "http://127.0.0.1.example.com",
+        "http://localhost@example.com",
+        "http://0.0.0.0:8080",
+    ],
+)
+def test_the_token_is_not_sent_unprotected_over_a_network(url):
+    with pytest.raises(PortalError, match="https"):
+        Portal(url, TOKEN)
+
+
+def test_a_portal_on_this_computer_needs_no_https():
+    for url in ("http://localhost:8080", "http://127.0.0.1:8080", "http://[::1]:8080"):
+        assert Portal(url, TOKEN).url == url
+
+
+# What something that is not the portal, or a broken one, can answer: the whole of
+# it, from the status line on.
+def answer(body: bytes, status: str = "200 OK", length: int | None = None) -> bytes:
+    size = len(body) if length is None else length
+    return f"HTTP/1.1 {status}\r\nContent-Length: {size}\r\n\r\n".encode() + body
+
+
+ODD_ANSWERS = {
+    "nothing": b"",
+    "not http": b"220 mail.example.com ESMTP\r\n",
+    "half a line": b"HTTP/1.1 20",
+    "a cut answer": answer(b'{"video": ', length=500),
+    "a page": answer(b"<html>Welcome</html>"),
+    "no text": answer(b""),
+    "not text": answer(b"\xff\xfe\x00"),
+    "too deep": answer(b"[" * 100_000),
+    "null": answer(b"null"),
+    "a number": answer(b"5"),
+    "a text": answer(b'"ok"'),
+    "a list of numbers": answer(b"[1, 2]"),
+    "a list of odd series": answer(b'[{"title": 5}, {"episodes": 1}]'),
+    "odd episodes": answer(b'[{"title": "a", "episodes": [1]}]'),
+    "an empty object": answer(b"{}"),
+    "an odd video": answer(b'{"video": [], "episodeLink": 5}'),
+    "a huge id": answer(
+        b'{"video": {"id": 1%s, "uploadUrl": "/u"}, "episodeLink": "/e"}' % (b"0" * 40)
+    ),
+    "an address elsewhere": answer(
+        b'{"video": {"id": 1, "uploadUrl": "https://[x"}, "episodeLink": "/e"}'
+    ),
+    "an error that is a list": answer(b"[1]", "500 Oh"),
+    "an error that is a page": answer(b"<html>", "502 Bad Gateway"),
+    "an error with an odd reason": answer(b'{"error": {"a": 1}}', "409 Conflict"),
+    "a cut error": answer(b'{"err', "500 Oh", length=500),
+    "a redirect to nowhere": b"HTTP/1.1 302 F\r\nLocation: http://[x\r\n\r\n",
+}
+
+
+@pytest.fixture
+def odd_portal():
+    """A server that answers everything with the bytes in `says`."""
+
+    class Odd(socketserver.StreamRequestHandler):
+        def handle(self):
+            size = 0
+            while (line := self.rfile.readline().strip()) != b"":
+                if line.lower().startswith(b"content-length:"):
+                    size = int(line.split(b":")[1])
+            self.rfile.read(size)
+            self.wfile.write(server.says)
+
+    server = socketserver.ThreadingTCPServer(("127.0.0.1", 0), Odd)
+    server.daemon_threads = True
+    server.says = b""
+    server.url = f"http://127.0.0.1:{server.server_address[1]}"
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    yield server
+    server.shutdown()
+    server.server_close()
+
+
+@pytest.mark.parametrize("name", ODD_ANSWERS)
+def test_an_odd_answer_is_an_error_or_what_was_asked_for(odd_portal, name):
+    odd_portal.says = ODD_ANSWERS[name]
+    portal = Portal(odd_portal.url, TOKEN, timeout=5)
+    for ask, sound in (
+        (portal.series, lambda a: all(s["title"].casefold() is not None for s in a)),
+        (lambda: portal.latest_captions(1), lambda a: isinstance(a, dict)),
+        (
+            lambda: portal.publish("a", "b", "c", "d.mp4", None),
+            lambda a: a["video"]["id"] < 2**63 and a["video"]["uploadUrl"][0] == "/",
+        ),
+    ):
+        try:
+            answered = ask()
+        except PortalError as err:
+            assert str(err)
+        else:
+            assert sound(answered)
+
+
+@pytest.mark.parametrize("name", ODD_ANSWERS)
+def test_no_odd_answer_leaves_the_window_waiting(qtbot, tmp_path, odd_portal, name):
+    from PySide6.QtCore import QSettings
+
+    from app.models.project import VideoMetadata
+    from app.views.portal_dialog import URL_KEY
+
+    odd_portal.says = ODD_ANSWERS[name]
+    QSettings().setValue(URL_KEY, odd_portal.url)
+    secret_store.write(secret_store.PORTAL_TOKEN, TOKEN)
+    window = MainWindow()
+    qtbot.addWidget(window)
+    video = tmp_path / "talk.mp4"
+    video.write_bytes(b"video")
+    window.project.video = VideoMetadata(path=str(video), duration_sec=2.0)
+    values = {"series": "s", "episode": "e", "label": "l", "captions": False}
+    window.publish_to_portal(
+        Portal(odd_portal.url, TOKEN, timeout=5), values | {"video": str(video)}
+    )
+    qtbot.waitUntil(lambda: "not published" in window.toast.text(), timeout=5000)
+    assert window.progress_bar.isHidden()
+    assert "Publishing" not in window.status.currentMessage()
+
+    window.toast.hide()
+    QSettings().setValue(window._portal_key(), 1)
+    window._on_import_from_portal()
+    qtbot.waitUntil(
+        lambda: "Fetching" not in window.status.currentMessage(), timeout=5000
+    )
+    window.close()
 
 
 def test_portal_request_path_validation():

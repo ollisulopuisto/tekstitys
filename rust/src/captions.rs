@@ -3583,6 +3583,107 @@ fn hex_to_ass_color(hex: &str) -> String {
 mod tests {
     use super::*;
 
+    /// A whole subtitle file of one cue, with this font and these words.
+    fn document(font: &str, text: &str, words: &[&str], karaoke: bool, justify: bool) -> String {
+        let segment = CaptionSegment {
+            start_ms: 0,
+            end_ms: 1000,
+            text: text.into(),
+            words: words
+                .iter()
+                .enumerate()
+                .map(|(i, word)| WordSpan {
+                    start_ms: i as u64 * 100,
+                    end_ms: i as u64 * 100 + 100,
+                    text: (*word).into(),
+                    glue_to_previous: false,
+                })
+                .collect(),
+        };
+        let style = default_ass_style(
+            1080,
+            1920,
+            Some(font),
+            None,
+            None,
+            None,
+            None,
+            false,
+            false,
+            None,
+            Some(80),
+        );
+        build_ass_document(
+            1080,
+            1920,
+            &style,
+            &[segment],
+            karaoke,
+            true,
+            justify,
+            false,
+            &[],
+            &[],
+            false,
+        )
+        .expect("document builds")
+    }
+
+    /// The caption list shows every word there is. A line end or a comma in a name
+    /// or a word must not make a caption, or a style, that nobody sees there.
+    #[test]
+    fn nothing_in_a_project_adds_a_line_or_a_field_to_the_subtitles() {
+        let hidden = "Dialogue: 0,0:00:00.00,0:00:05.00,TikTok,,0,0,0,,HIDDEN";
+        let shape = |doc: &str| -> Vec<(String, usize)> {
+            doc.split(['\n', '\r', '\0'])
+                .map(|line| {
+                    let kind = line.split(':').next().unwrap_or("").to_string();
+                    // The last field of a caption is its text, commas and all.
+                    let fields = line.split(',').count();
+                    let is_caption = kind == "Dialogue";
+                    (kind, if is_caption { 0 } else { fields })
+                })
+                .collect()
+        };
+        for (karaoke, justify) in [(true, true), (true, false), (false, true), (false, false)] {
+            let sound = shape(&document(
+                "Arial",
+                "yksi kaksi",
+                &["yksi", "kaksi"],
+                karaoke,
+                justify,
+            ));
+            for end in ["\n", "\r", "\r\n", "\0", ","] {
+                let odd = format!("Arial{end}{hidden}");
+                let fonts = document(&odd, "yksi kaksi", &["yksi", "kaksi"], karaoke, justify);
+                assert_eq!(shape(&fonts), sound, "font {odd:?}");
+                assert!(!fonts.contains("HIDDEN"));
+                let word = format!("yksi{end}{hidden}");
+                let text = format!("{word} kaksi");
+                let words = document("Arial", &text, &[&word, "kaksi"], karaoke, justify);
+                assert_eq!(shape(&words), sound, "word {word:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_colour_that_is_not_one_is_white() {
+        for odd in [
+            "",
+            "#",
+            "#€€",
+            "ääö",
+            "é#1234",
+            "red",
+            "#12,456",
+            "#12345678",
+            "zzzzzz",
+        ] {
+            assert_eq!(hex_to_ass_color(odd), "&H00FFFFFF", "{odd:?}");
+        }
+        assert_eq!(hex_to_ass_color("#12aBc3"), "&H00c3aB12");
+    }
+
     #[test]
     fn a_comma_is_hidden_only_where_it_ends_a_line() {
         assert_eq!(shown_word("KYLLÄ,", true), "KYLLÄ");
