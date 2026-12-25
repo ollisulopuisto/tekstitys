@@ -739,6 +739,16 @@ class PositionOverride:
         )
 
 
+# Fonts the app no longer ships, as their licences did not clearly allow it: the
+# one used in their place, and how much larger it is set to look the same height.
+_REPLACED_FONTS = {
+    "Komika Axis": ("Bangers", 1.27),
+    "THE BOLD FONT": ("Montserrat Black", 1.0),
+    "THE BOLD FONT (FREE VERSION)": ("Montserrat Black", 1.0),
+    "THE BOLD FONT FREE VERSION": ("Montserrat Black", 1.0),
+}
+
+
 @dataclass
 class CaptionStyle:
     template_id: str = "oneliner"
@@ -787,10 +797,12 @@ class CaptionStyle:
 
     @classmethod
     def from_dict(cls, d: dict[str, Any]) -> "CaptionStyle":
+        saved_font = str(d.get("fontName", "Montserrat Black"))
+        font_name, scale = _REPLACED_FONTS.get(saved_font, (saved_font, 1.0))
         return cls(
             template_id=str(d.get("templateId", "oneliner")),
-            font_name=str(d.get("fontName", "Montserrat Black")),
-            font_size=int(d.get("fontSize", 65)),
+            font_name=font_name,
+            font_size=round(int(d.get("fontSize", 65)) * scale),
             text_color=str(d.get("textColor", "#ffffff")),
             highlight_color=str(d.get("highlightColor", "#ffff00")),
             outline_color=str(d.get("outlineColor", "#000000")),
@@ -817,8 +829,8 @@ STYLE_PRESETS: dict[str, CaptionStyle] = {
     ),
     "karaoke": CaptionStyle(
         template_id="karaoke",
-        font_name="Komika Axis",
-        font_size=65,
+        font_name="Bangers",
+        font_size=83,
         text_color="#ffffff",
         highlight_color="#00f924",
         outline_color="#000000",

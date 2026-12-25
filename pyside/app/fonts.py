@@ -40,11 +40,9 @@ def init_app_fonts() -> list[str]:
 
     preferred_order = [
         "Montserrat",
-        "Komika Axis",
         "Roboto",
         "Poppins",
         "Kanit",
-        "THE BOLD FONT",
         "Bebas Neue",
         "Luckiest Guy",
         "Permanent Marker",
@@ -88,18 +86,16 @@ FONT_CATEGORIES: list[dict[str, Any]] = [
     {
         "name": "Display / Impact",
         "fonts": [
-            "THE BOLD FONT",
             "Bebas Neue",
             "Anton",
             "Lilita One",
             "Oswald",
-            "Bangers",
         ],
     },
     {
         "name": "Fun / Comic",
         "fonts": [
-            "Komika Axis",
+            "Bangers",
             "Comic Neue",
             "Fredoka",
             "Chewy",

@@ -252,9 +252,9 @@ def test_caption_panel_hierarchical_font_menu(qtbot):
 
     emitted = []
     panel.style_changed.connect(emitted.append)
-    panel.set_font_name("Komika Axis")
-    assert panel.current_style.font_name == "Komika Axis"
-    assert "Komika Axis" in panel.btn_font.text()
+    panel.set_font_name("Bangers")
+    assert panel.current_style.font_name == "Bangers"
+    assert "Bangers" in panel.btn_font.text()
     assert len(emitted) > 0
 
 
@@ -268,7 +268,7 @@ def test_caption_panel_custom_preset_saving(qtbot, tmp_path, monkeypatch):
     panel = CaptionPanelWidget(preset_manager=manager)
     qtbot.addWidget(panel)
 
-    panel.set_font_name("Komika Axis")
+    panel.set_font_name("Bangers")
     panel.slider_font_size.setValue(77)
 
     monkeypatch.setattr(
