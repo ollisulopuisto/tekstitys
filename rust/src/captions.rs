@@ -2494,7 +2494,7 @@ fn segment_words(s: &CaptionSegment) -> Vec<WordSpan> {
         } else if !s.text.trim().is_empty() {
             // User edited segment text (or words was empty) — always honor edited text
             let toks: Vec<_> = s.text.split_whitespace().collect();
-            let total = (s.end_ms - s.start_ms).max(1);
+            let total = s.end_ms.saturating_sub(s.start_ms).max(1);
             let n_toks = toks.len();
             let per = total / (n_toks.max(1) as u64);
             let mut t = s.start_ms;
@@ -2577,13 +2577,14 @@ fn bounce_tag() -> String {
     )
 }
 
-// Uppercase + sanitize tokens (keeps punctuation)
+/// Uppercase tokens, each on one line: a line end in a word would end the caption
+/// in the subtitle file, and start something that the caption list does not show.
 fn normalize_tokens(words: &[WordSpan]) -> Vec<String> {
     words
         .iter()
-        .map(|w| w.text.trim())
+        .map(|w| w.text.replace(char::is_control, " "))
+        .map(|t| t.trim().to_uppercase())
         .filter(|t| !t.is_empty())
-        .map(|t| t.to_uppercase())
         .collect()
 }
 
@@ -3095,7 +3096,7 @@ fn choose_highlight_idx(
 
     let durs: Vec<f32> = spans
         .iter()
-        .map(|w| (w.end_ms - w.start_ms) as f32)
+        .map(|w| w.end_ms.saturating_sub(w.start_ms) as f32)
         .collect();
     let (mean_dur, std_dur) = mean_std(&durs);
 
@@ -3551,7 +3552,10 @@ fn default_ass_style(
     };
 
     AssStyle {
-        font_name: font_name.unwrap_or("Montserrat Black").into(),
+        font_name: font_name
+            .filter(|name| is_font_name(name))
+            .unwrap_or("Montserrat Black")
+            .into(),
         font_size: resolved_font_size,
         primary: primary.clone(),
         secondary: primary,
@@ -3565,10 +3569,19 @@ fn default_ass_style(
     }
 }
 
+/// The name goes into the style line as it is, where a comma starts the next field
+/// and a line end the next line: another caption, for example.
+fn is_font_name(name: &str) -> bool {
+    !name.trim().is_empty()
+        && name
+            .chars()
+            .all(|c| c.is_alphanumeric() || " -_.'&+()".contains(c))
+}
+
 /// Convert hex color string (e.g., "#ffffff") to ASS color format (e.g., "&H00FFFFFF")
 fn hex_to_ass_color(hex: &str) -> String {
     let hex = hex.trim_start_matches('#');
-    if hex.len() == 6 {
+    if hex.len() == 6 && hex.bytes().all(|b| b.is_ascii_hexdigit()) {
         // Convert RGB hex to BGR hex for ASS format
         let r = &hex[0..2];
         let g = &hex[2..4];
@@ -3635,7 +3648,8 @@ mod tests {
     fn nothing_in_a_project_adds_a_line_or_a_field_to_the_subtitles() {
         let hidden = "Dialogue: 0,0:00:00.00,0:00:05.00,TikTok,,0,0,0,,HIDDEN";
         let shape = |doc: &str| -> Vec<(String, usize)> {
-            doc.split(['\n', '\r', '\0'])
+            let mut lines: Vec<_> = doc
+                .split(['\n', '\r', '\0'])
                 .map(|line| {
                     let kind = line.split(':').next().unwrap_or("").to_string();
                     // The last field of a caption is its text, commas and all.
@@ -3643,7 +3657,9 @@ mod tests {
                     let is_caption = kind == "Dialogue";
                     (kind, if is_caption { 0 } else { fields })
                 })
-                .collect()
+                .collect();
+            lines.dedup(); // karaoke: a caption for each word, however many
+            lines
         };
         for (karaoke, justify) in [(true, true), (true, false), (false, true), (false, false)] {
             let sound = shape(&document(
@@ -3662,6 +3678,7 @@ mod tests {
                 let text = format!("{word} kaksi");
                 let words = document("Arial", &text, &[&word, "kaksi"], karaoke, justify);
                 assert_eq!(shape(&words), sound, "word {word:?}");
+                assert!(!words.lines().any(|line| line == hidden));
             }
         }
     }
