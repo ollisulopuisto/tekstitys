@@ -46,7 +46,7 @@ from PySide6.QtWidgets import (
 )
 
 from app.models.history import History
-from app.models.captions import CaptionsFile
+from app.models.captions import CaptionsFile, UnreadableCaptions
 from app.core_client import CoreClient
 from app.models.captions import (
     DEFAULT_MAX_CAPTION_WORDS,
@@ -2667,6 +2667,29 @@ class MainWindow(QMainWindow):
             )
             return
         self._history_loading = True
+        try:
+            self._show_video(file_path)
+        finally:
+            self._history_loading = False
+        # Opening a source loads its saved state, even after Discard. Older
+        # branches stay reachable, but must not silently replace that state.
+        self.project.is_dirty = False
+        self._record_history()
+
+        self.setWindowTitle(f"Tekstitys — {os.path.basename(file_path)}")
+        self.meta_lbl.setText(
+            f"File: {os.path.basename(file_path)}\n"
+            f"Path: {file_path}\n"
+            f"Size: {os.path.getsize(file_path) / (1024 * 1024):.1f} MB"
+        )
+        if self.project.unreadable:
+            self.toast.say_error(
+                f"The captions saved for {os.path.basename(file_path)} could not be "
+                "read, so none are shown. Saving will not replace that file, "
+                f"{self.project.unreadable.name}: it is kept under another name."
+            )
+
+    def _show_video(self, file_path: str) -> None:
         self.status.showMessage(f"Loading video: {os.path.basename(file_path)}...")
         self.timeline.reset_trim_range()
         self._sync_play_range()
@@ -2679,11 +2702,12 @@ class MainWindow(QMainWindow):
         self.render_btn.setEnabled(True)
 
         self.project.load_video(file_path, {})
-        self.project.position_overrides = []
-        self.project.thumbnail = {}
         self._apply_bug()  # this video may have the logo turned off
-        # Check if sidecar exists
-        if self.project.load_sidecar() and self.project.segments:
+        try:
+            self.project.load_sidecar()
+        except UnreadableCaptions:
+            pass  # load_video says so when the window is ready
+        if self.project.segments:
             self._restore_thumbnail()
             self.set_caption_segments(self.project.segments)
             if self.project.style:
@@ -2716,19 +2740,6 @@ class MainWindow(QMainWindow):
         # Trigger initial position sync
         self._on_position_changed(0)
         self.trigger_extract_thumbnail()
-
-        self._history_loading = False
-        # Opening a source loads its saved state, even after Discard. Older
-        # branches stay reachable, but must not silently replace that state.
-        self.project.is_dirty = False
-        self._record_history()
-
-        self.setWindowTitle(f"Tekstitys — {os.path.basename(file_path)}")
-        self.meta_lbl.setText(
-            f"File: {os.path.basename(file_path)}\n"
-            f"Path: {file_path}\n"
-            f"Size: {os.path.getsize(file_path) / (1024 * 1024):.1f} MB"
-        )
 
     def trigger_extract_thumbnail(
         self, time_ms: int | None = None, mark_changed: bool | None = None

@@ -16,6 +16,12 @@ and this project adheres to [Calendar Versioning](https://calver.org/) (`vYY.MM.
 - Playing the video no longer edits the project. Each caption the playhead came
   to was re-timed, which could shorten overlapping captions, left the project
   unsaved and filled the undo history.
+- A damaged captions file no longer costs you your captions. The video opens
+  without them, the app says so, and the next save keeps the damaged file under
+  another name. Before, the previous video's captions could stay open and be saved
+  over the new video's file.
+- A client's review with something wrong in it changes nothing. Before, some
+  captions could change while the app said it could not read the review.
 - The app quits at once while proofreading is running. With a one-hour English
   video it took over 20 seconds.
 
