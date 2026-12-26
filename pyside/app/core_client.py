@@ -16,6 +16,17 @@ from app.services.app_nap import AppNapGuard
 
 logger = logging.getLogger("capslap.core_client")
 
+# What a developer can set to try the core with other tools. The packaged app
+# brings its own: there these are not passed on from whoever started it.
+CHOOSES_A_PROGRAM = (
+    "CAPSLAP_FONTS_DIR",
+    "CAPSLAP_ORUKEET_WORKER",
+    "CAPSLAP_PYTHON",
+    "CAPSLAP_WHISPER_CLI",
+    "FFMPEG_PATH",
+    "FFPROBE_PATH",
+)
+
 
 class CoreClient(QObject):
     """
@@ -97,6 +108,9 @@ class CoreClient(QObject):
         working_dir = os.path.dirname(self.binary_path)
 
         env = dict(os.environ)
+        if getattr(sys, "frozen", False):
+            for name in CHOOSES_A_PROGRAM:
+                env.pop(name, None)
         frozen_root = getattr(sys, "_MEIPASS", None)
         if frozen_root:
             worker_name = "orukeet-worker.exe" if os.name == "nt" else "orukeet-worker"
@@ -303,9 +317,19 @@ class CoreClient(QObject):
             return fut
 
         req_id = request_id or str(uuid.uuid4())
-        payload = json.dumps({"id": req_id, "method": method, "params": params}) + "\n"
-
         fut = Future()
+        try:
+            # The id first: the core finds it even in a request it cannot read.
+            # NaN and the like are not JSON, though Python would write them.
+            payload = (
+                json.dumps(
+                    {"id": req_id, "method": method, "params": params}, allow_nan=False
+                )
+                + "\n"
+            )
+        except (TypeError, ValueError) as err:
+            fut.set_exception(err)
+            return fut
         # Keep the editor out of App Nap for the life of the call: its
         # reader threads must keep draining the core's pipes, and a hidden,
         # napped editor should not slow a transcription or export.

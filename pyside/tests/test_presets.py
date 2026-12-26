@@ -1,4 +1,7 @@
 import json
+
+import pytest
+
 from app.models.captions import CaptionStyle
 from app.services.preset_manager import PresetManager
 
@@ -112,3 +115,80 @@ def test_a_malformed_preset_stays_gone_once_replaced_or_deleted(tmp_path):
     assert manager.delete_preset("b") is True
 
     assert json.loads(preset_file.read_text())["presets"] == {}
+
+
+DAMAGED = [
+    "",
+    "{",
+    '{"presets": {"mine": {"fontSi',
+    "null",
+    "[]",
+    '"x"',
+    "5",
+    '{"presets": []}',
+    '{"presets": 5}',
+    '{"presets": "x"}',
+    "[" * 100_000,
+    "\xff\xfe\x00",
+]
+
+
+@pytest.mark.parametrize("text", DAMAGED, ids=range(len(DAMAGED)))
+def test_a_damaged_presets_file_is_kept_and_does_not_stop_the_app(tmp_path, text):
+    file = tmp_path / "presets.json"
+    damaged = text.encode("latin-1")
+    file.write_bytes(damaged)
+
+    manager = PresetManager(storage_path=file)
+    assert manager.list_presets() == []
+    assert manager.get_default_style() is None
+    assert file.read_bytes() == damaged
+
+    for name in ("one", "two"):
+        manager.save_preset(name, CaptionStyle())
+    assert PresetManager(storage_path=file).list_presets() == ["one", "two"]
+    others = [p for p in tmp_path.iterdir() if p != file]
+    assert [p.read_bytes() for p in others] == [damaged]
+
+
+@pytest.mark.parametrize(
+    "odd", [None, 5, "x", [], {"fontSize": None}, {"fontSize": 1e999}]
+)
+def test_an_entry_of_any_shape_is_kept_as_it_is(tmp_path, odd):
+    file = tmp_path / "presets.json"
+    good = CaptionStyle(font_name="GoodFont").to_dict()
+    file.write_text(json.dumps({"presets": {"good": good, "odd": odd}}))
+    manager = PresetManager(storage_path=file)
+    assert manager.list_presets() == ["good"]
+    manager.save_preset("new", CaptionStyle())
+    kept = json.loads(file.read_text())["presets"]
+    assert kept["odd"] == odd and set(kept) == {"good", "odd", "new"}
+
+
+def test_a_save_that_is_cut_short_leaves_the_old_presets(tmp_path, monkeypatch):
+    file = tmp_path / "presets.json"
+    PresetManager(storage_path=file).save_preset("mine", CaptionStyle())
+    before = file.read_bytes()
+
+    def disk_full(*_args):
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr("os.fsync", disk_full)
+    PresetManager(storage_path=file).save_preset("another", CaptionStyle())
+    assert file.read_bytes() == before
+    assert list(tmp_path.iterdir()) == [file]
+
+
+def test_the_window_says_that_the_presets_could_not_be_read(
+    qtbot, tmp_path, monkeypatch
+):
+    from app.views.main_window import MainWindow
+
+    config = tmp_path / ".config" / "tekstitys"
+    config.mkdir(parents=True)
+    (config / "presets.json").write_text("[]")
+    monkeypatch.setattr("pathlib.Path.home", lambda: tmp_path)
+    window = MainWindow()
+    qtbot.addWidget(window)
+    assert "styles" in window.toast.text()
+    window.close()

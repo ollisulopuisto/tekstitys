@@ -13,6 +13,11 @@ const FI = {
   saving: 'Tallennetaan…',
   saved: 'Tallennettu',
   saveFailed: 'Tallennus epäonnistui',
+  clash: 'Joku muu muutti tätä tekstiä sillä välin. Omaa tekstiäsi ei ole tallennettu.',
+  theirs: 'Muutettu teksti:',
+  useMine: 'Käytä omaani',
+  useTheirs: 'Käytä muutettua',
+  hadChanged: 'Teksti oli muuttunut. Lue se ja hyväksy sitten.',
   approve: 'Hyväksyn tämän tekstin',
   approvedBy: (who, when) => `Hyväksynyt ${who || 'nimetön'} ${when}`,
   editedBy: (who, when) => `Muokannut ${who || 'nimetön'} ${when}`,
@@ -38,6 +43,11 @@ const EN = {
   saving: 'Saving…',
   saved: 'Saved',
   saveFailed: 'Could not save',
+  clash: 'Someone else changed this text meanwhile. Yours is not saved.',
+  theirs: 'Their text:',
+  useMine: 'Use mine',
+  useTheirs: 'Use theirs',
+  hadChanged: 'The text had changed. Read it, then approve.',
   approve: 'I approve this text',
   approvedBy: (who, when) => `Approved by ${who || 'someone'} ${when}`,
   editedBy: (who, when) => `Edited by ${who || 'someone'} ${when}`,
@@ -62,14 +72,75 @@ const when = (s) => new Date(s * 1000).toLocaleString(lang === 'fi' ? 'fi-FI' : 
 
 /**
  * The editor for one video. `api` does the saving:
- *   save(platformId, { title, body }) → the stored post
- *   approve(platformId, approved)     → the stored post
+ *   save(platformId, { title, body, basedOn })  → the stored post
+ *   approve(platformId, approved, basedOn)      → the stored post
+ * `basedOn` is the updatedAt of the text on the page. When someone has changed it
+ * since, the refusal carries their text as `post`.
  */
 export function postsEditor(video, api) {
-  const posts = { ...video.posts }
+  const posts = { ...video.posts } // as they are stored
+  // By service, as an answer can come when another one's tab is open:
+  const drafts = {} // what is typed here and not stored yet
+  const clashes = {} // someone else's text that a draft must not write over
+  const notes = {} // how the last save or approval went
+  const timers = {}
+  const turns = {} // the last request: the next one waits for it
   const tabs = h('div', { class: 'post-tabs', role: 'tablist' })
   const panel = h('div', { class: 'post-panel' })
   let current = video.platforms[0]
+  let refresh = () => {}
+
+  // Each save says which text it was made from, so one waits for the one before.
+  function inTurn(id, request) {
+    turns[id] = (turns[id] || Promise.resolve()).then(request).then(() => {
+      if (id === current) refresh()
+      drawTabs()
+    })
+  }
+
+  function save(id) {
+    clearTimeout(timers[id])
+    delete timers[id]
+    inTurn(id, async () => {
+      const draft = drafts[id]
+      if (!draft) return
+      try {
+        posts[id] = await api.save(id, { ...draft, basedOn: posts[id]?.updatedAt ?? null })
+        if (drafts[id] === draft) delete drafts[id]
+        delete clashes[id]
+        notes[id] = drafts[id] ? 'saving' : 'saved'
+      } catch (err) {
+        if (err.post) clashes[id] = err.post
+        notes[id] = err.post ? 'clash' : 'saveFailed'
+      }
+    })
+  }
+
+  function approve(id, yes) {
+    if (drafts[id]) save(id) // what is approved is what is on the page
+    inTurn(id, async () => {
+      if (drafts[id]) return
+      try {
+        posts[id] = await api.approve(id, yes, posts[id]?.updatedAt ?? null)
+        notes[id] = 'saved'
+      } catch (err) {
+        notes[id] = err.post ? 'hadChanged' : 'saveFailed'
+        if (!err.post) return
+        posts[id] = err.post
+        if (id === current) drawPanel()
+      }
+    })
+  }
+
+  function settleClash(id, mine) {
+    posts[id] = clashes[id]
+    delete clashes[id]
+    delete notes[id]
+    if (mine) save(id)
+    else delete drafts[id]
+    drawPanel()
+    drawTabs()
+  }
 
   function tabState(id) {
     const post = posts[id]
@@ -89,6 +160,7 @@ export function postsEditor(video, api) {
             class: `post-tab ${tabState(id)}${id === current ? ' current' : ''}`,
             'aria-selected': String(id === current),
             onclick: () => {
+              if (timers[current]) save(current)
               current = id
               drawTabs()
               drawPanel()
@@ -102,18 +174,19 @@ export function postsEditor(video, api) {
 
   function drawPanel() {
     const p = platform(current)
-    const post = posts[current] || { title: '', body: '' }
-    const status = h('span', { class: 'muted' })
+    const post = drafts[p.id] || posts[p.id] || { title: '', body: '' }
+    const status = h('span', { class: 'muted', role: 'status' })
+    const clash = h('div', { class: 'clash' })
     const problemList = h('ul', { class: 'problems' })
     const counter = h('span', { class: 'counter' })
     const titleCounter = h('span', { class: 'counter' })
     const visible = h('div', { class: 'visible-part' })
     const title = p.title && h('input', { class: 'field', value: post.title || '', placeholder: say('title') })
     const body = h('textarea', { class: 'field', rows: 6, value: post.body || '', placeholder: say('text') })
-    const approve = h('input', { type: 'checkbox', checked: approved(post) })
+    const tick = h('input', { type: 'checkbox' })
     const meta = h('div', { class: 'muted' })
 
-    function refresh() {
+    refresh = () => {
       const text = { title: title ? title.value : '', body: body.value }
       const check = checkPost(p, text)
       counter.textContent = `${check.bodyLength} / ${p.body.max}${check.hashtags.length ? ` · ${say('hashtags', check.hashtags.length)}` : ''}`
@@ -125,7 +198,21 @@ export function postsEditor(video, api) {
       problemList.replaceChildren(...check.problems.map((pr) => h('li', { class: pr.level }, say(pr.code, pr))))
       const shown = visiblePart(p, text.body)
       visible.replaceChildren(...(shown ? [h('span', { class: 'muted' }, say('visible'), ' '), shown, '…'] : []))
-      const saved = posts[current]
+      const saved = posts[p.id]
+      status.textContent = notes[p.id] ? say(notes[p.id]) : ''
+      const theirs = clashes[p.id]
+      clash.replaceChildren(
+        ...(theirs
+          ? [
+              h('span', { class: 'muted' }, say('theirs')),
+              theirs.title ? h('strong', {}, theirs.title) : '',
+              h('p', {}, theirs.body),
+              h('button', { type: 'button', onclick: () => settleClash(p.id, true) }, say('useMine')),
+              ' ',
+              h('button', { type: 'button', onclick: () => settleClash(p.id, false) }, say('useTheirs')),
+            ]
+          : [])
+      )
       meta.replaceChildren(
         approved(saved)
           ? say('approvedBy', saved.approvedBy, when(saved.approvedAt))
@@ -133,38 +220,21 @@ export function postsEditor(video, api) {
             ? say('editedBy', saved.updatedBy, when(saved.updatedAt))
             : ''
       )
-      approve.checked = approved(saved)
+      tick.checked = approved(saved) && !drafts[p.id]
       if (startFrom) startFrom.hidden = Boolean(text.body)
-      approve.disabled = !saved || (!saved.body && !saved.title)
+      tick.disabled = !saved || (!saved.body && !saved.title)
     }
 
-    let timer = null
     function scheduleSave() {
+      drafts[p.id] = { title: title ? title.value : '', body: body.value }
+      notes[p.id] = 'saving'
       refresh()
-      clearTimeout(timer)
-      status.textContent = say('saving')
-      timer = setTimeout(async () => {
-        try {
-          posts[current] = await api.save(p.id, { title: title ? title.value : '', body: body.value })
-          status.textContent = say('saved')
-        } catch {
-          status.textContent = say('saveFailed')
-        }
-        refresh()
-        drawTabs()
-      }, 700)
+      clearTimeout(timers[p.id])
+      timers[p.id] = setTimeout(() => save(p.id), 700)
     }
     title?.addEventListener('input', scheduleSave)
     body.addEventListener('input', scheduleSave)
-    approve.addEventListener('change', async () => {
-      try {
-        posts[current] = await api.approve(p.id, approve.checked)
-      } catch {
-        status.textContent = say('saveFailed')
-      }
-      refresh()
-      drawTabs()
-    })
+    tick.addEventListener('change', () => approve(p.id, tick.checked))
 
     const copyButton = (field) =>
       h(
@@ -213,7 +283,8 @@ export function postsEditor(video, api) {
       startFrom,
       visible,
       problemList,
-      h('div', { class: 'actions' }, h('label', {}, approve, ' ', say('approve')), status),
+      h('div', { class: 'actions' }, h('label', {}, tick, ' ', say('approve')), status),
+      clash,
       meta,
       ].filter(Boolean)
     )

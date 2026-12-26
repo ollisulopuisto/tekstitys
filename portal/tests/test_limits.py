@@ -5,6 +5,7 @@ These go over every route, so a new one cannot forget its limit."""
 import asyncio
 import itertools
 import json
+import sqlite3
 import subprocess
 from pathlib import Path
 
@@ -13,7 +14,7 @@ from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 
 from capslap_portal import app as portal
-from test_portal import ADMIN, AUTH, CAPTIONS, publish
+from test_portal import ADMIN, AUTH, CAPTIONS, publish, send_review
 
 MB = 1024 * 1024
 
@@ -110,19 +111,66 @@ def test_no_route_reads_a_body_without_end(app, client):
             assert status == 200 and not read or 400 <= status < 500, (method, path)
 
 
+def test_nothing_is_read_from_a_client_without_a_real_link(app, client):
+    """A body can come as slowly as its sender likes, and hold its place."""
+    publish(client)
+    asked = [(m, p) for m, p in routes(app) if p.startswith("/api/s/")]
+    assert len(asked) > 6
+    for method, path in asked:
+        assert send_endlessly(app, method, fill(path)) == (404, 0), (method, path)
+
+
 def test_a_body_that_says_it_is_too_big_is_not_read(app):
     length = [(b"content-length", str(900 * MB).encode())]
     path = "/api/s/nope/episodes/1/feedback"
     assert send_endlessly(app, "POST", path, length) == (413, 0)
 
 
+def test_everything_a_client_can_add_has_a_largest_number(app, client, tmp_path):
+    """However small each is: they are all listed on the editor's page."""
+    out = publish(client)
+    token = out["seriesLink"].split("/")[-1]
+    ids = dict(
+        token=token,
+        episode=int(out["episodeLink"].split("/")[-1]),
+        video=out["video"]["id"],
+    )
+    tables = ("series", "episodes", "videos", "captions", "posts", "feedback")
+
+    def rows():
+        with sqlite3.connect(tmp_path / "portal.sqlite3") as c:
+            return sum(
+                c.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0] for t in tables
+            )
+
+    def send(method, path):
+        if path.endswith("/review"):
+            return send_review(client, token, ids["video"], json.dumps(CAPTIONS))
+        body = {"text": "a", "title": "a", "body": "a", "approved": True}
+        return client.request(method, path, json=body)
+
+    client_side = [
+        (method, fill(path, **ids))
+        for method, path in routes(app, ("POST", "PUT", "PATCH", "DELETE"))
+        if path.startswith("/api/s/")
+    ]
+    assert len(client_side) >= 4
+    for method, path in client_side:
+        for _ in range(1001):
+            before = rows()
+            send(method, path)
+            if rows() == before:
+                break
+        assert rows() == before, (method, path)
+
+
 def test_a_client_cannot_fill_the_disk(client, tmp_path):
     out = publish(client)
-    base = f"/api/s/{out['seriesLink'].split('/')[-1]}"
-    review = f"{base}/videos/{out['video']['id']}/review"
+    token = out["seriesLink"].split("/")[-1]
+    base = f"/api/s/{token}"
     segment = {"startMs": 0, "endMs": 1, "text": "x" * (2 * MB)}
     big = json.dumps({"segments": [segment, segment]})
-    answers = [client.post(review, content=big) for _ in range(30)]
+    answers = [send_review(client, token, out["video"]["id"], big) for _ in range(30)]
     assert answers[0].status_code == 200
     assert answers[-1].status_code == 409
     assert "editor" in answers[-1].json()["error"]

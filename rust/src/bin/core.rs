@@ -14,23 +14,6 @@ fn main() -> anyhow::Result<()> {
 }
 
 async fn serve() -> anyhow::Result<()> {
-    // Install panic hook to diagnose silent crashes
-    std::panic::set_hook(Box::new(|info| {
-        let msg = match info.payload().downcast_ref::<&'static str>() {
-            Some(s) => *s,
-            None => match info.payload().downcast_ref::<String>() {
-                Some(s) => &**s,
-                None => "Box<Any>",
-            },
-        };
-        let location = info
-            .location()
-            .map(|l| format!("{}:{}:{}", l.file(), l.line(), l.column()))
-            .unwrap_or_else(|| "unknown".to_string());
-        let log_path = "/tmp/capslap-panic.log";
-        let _ = std::fs::write(log_path, format!("Panic occurred at {}: {}", location, msg));
-    }));
-
     let stdin = io::stdin();
     let mut tasks = tokio::task::JoinSet::new();
     let cancel_map: CancelMap =
@@ -47,13 +30,16 @@ async fn serve() -> anyhow::Result<()> {
             Ok(r) => {
                 let cancel_map = cancel_map.clone();
                 // Spawn each request as a concurrent task
-                tasks.spawn(async move { handle_request(r, cancel_map).await });
+                tasks.spawn(async move {
+                    let id = r.id.clone();
+                    if let Err(why) = to_the_end(handle_request(r, cancel_map)).await {
+                        write_err(&id, why);
+                    }
+                });
             }
             Err(e) => {
-                let err =
-                    serde_json::json!({ "id": new_id(), "error": format!("Bad request: {}", e) });
-                println!("{}", err);
-                let _ = io::stdout().flush();
+                let id = id_of(&line).unwrap_or_else(new_id);
+                write_err(&id, format!("Bad request: {e}"));
             }
         }
     }
@@ -61,6 +47,37 @@ async fn serve() -> anyhow::Result<()> {
     // Wait for all tasks to complete (though this won't be reached in normal operation)
     while tasks.join_next().await.is_some() {}
     Ok(())
+}
+
+/// Run a request; if it panics, say so. Whoever sent it waits for an answer.
+/// (Where it panicked is on stderr, which the app keeps in its log.)
+async fn to_the_end(
+    request: impl std::future::Future<Output = ()> + Send + 'static,
+) -> Result<(), String> {
+    let Err(stopped) = tokio::spawn(request).await else {
+        return Ok(());
+    };
+    let why = match stopped.try_into_panic() {
+        Ok(said) => said
+            .downcast_ref::<String>()
+            .cloned()
+            .or_else(|| said.downcast_ref::<&str>().map(|s| s.to_string())),
+        Err(_) => None,
+    };
+    Err(format!(
+        "The core could not finish this: {}",
+        why.unwrap_or_else(|| "unknown error".into())
+    ))
+}
+
+/// The id of a request that cannot be read as a whole. The app writes it first.
+fn id_of(line: &str) -> Option<String> {
+    let rest = line.trim_start().strip_prefix('{')?.trim_start();
+    let rest = rest.strip_prefix("\"id\"")?.trim_start().strip_prefix(':')?;
+    serde_json::Deserializer::from_str(rest)
+        .into_iter::<String>()
+        .next()?
+        .ok()
 }
 
 fn emit_event(ev: RpcEvent) {
@@ -344,5 +361,35 @@ async fn handle_request(r: RpcRequest, cancel_map: CancelMap) {
             }
         }
         _ => write_err(&id, format!("Unknown method: {}", r.method)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn run(request: impl std::future::Future<Output = ()> + Send + 'static) -> Result<(), String> {
+        tokio::runtime::Runtime::new()
+            .unwrap()
+            .block_on(to_the_end(request))
+    }
+
+    #[test]
+    fn a_request_that_panics_is_an_error_that_says_why() {
+        assert_eq!(run(async {}), Ok(()));
+        let why = run(async { panic!("fixed words") }).unwrap_err();
+        assert!(why.contains("fixed words"), "{why}");
+        let why = run(async { panic!("number {}", 5) }).unwrap_err();
+        assert!(why.contains("number 5"), "{why}");
+        let past_the_end = "a".len();
+        assert!(run(async move { assert!([true][past_the_end]) }).is_err());
+    }
+
+    #[test]
+    fn the_id_is_found_in_a_request_that_is_cut_short() {
+        assert_eq!(id_of(r#" { "id" : "a\"b", "method": "#), Some("a\"b".into()));
+        for none in ["", "{", "[]", r#"{"id": 5"#, r#"{"id": "a"#, r#"{"method": "id"}"#] {
+            assert_eq!(id_of(none), None, "{none}");
+        }
     }
 }

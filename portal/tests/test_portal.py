@@ -43,6 +43,15 @@ def publish(client, series="Tekoälypodi", episode="Jakso 4", label="9:16 proof"
     return out
 
 
+def send_review(client, token, video, content):
+    """As the review page sends it: with the version of the captions it got."""
+    base = f"/api/s/{token}/videos/{video}"
+    version = client.get(f"{base}/captions").headers["captions-version"]
+    return client.post(
+        f"{base}/review", headers={"captions-version": version}, content=content
+    )
+
+
 def test_admin_needs_the_token(client):
     assert client.get("/api/admin/series").status_code == 401
     assert (
@@ -127,7 +136,7 @@ def test_a_review_comes_back_as_a_captions_file_for_the_app(client):
         "comments": [],
         "changes": [],
     }
-    r = client.post(f"/api/s/{token}/videos/{vid}/review", content=json.dumps(reviewed))
+    r = send_review(client, token, vid, json.dumps(reviewed))
     assert r.status_code == 200, r.text
 
     # The next reviewer continues from it.
@@ -161,16 +170,8 @@ def test_a_review_of_other_captions_is_refused(client):
     token = out["seriesLink"].split("/")[-1]
     vid = out["video"]["id"]
     bad = {"segments": CAPTIONS["segments"][:1]}
-    assert (
-        client.post(
-            f"/api/s/{token}/videos/{vid}/review", content=json.dumps(bad)
-        ).status_code
-        == 409
-    )
-    assert (
-        client.post(f"/api/s/{token}/videos/{vid}/review", content=b"{nope").status_code
-        == 422
-    )
+    assert send_review(client, token, vid, json.dumps(bad)).status_code == 409
+    assert send_review(client, token, vid, b"{nope").status_code == 422
 
 
 def test_oversized_captions_payload_is_rejected(client):
@@ -322,8 +323,10 @@ def test_post_texts_are_edited_approved_and_reapproved_after_a_change(client):
         json={"title": "Agentit", "body": "Jakso 4 #tekoäly", "author": "Olli"},
     )
     assert r.json()["updatedBy"] == "Olli" and r.json()["approvedBy"] is None
+    read = r.json()["updatedAt"]
     r = client.post(
-        f"{base}/youtube/approval", json={"approved": True, "author": "Maija"}
+        f"{base}/youtube/approval",
+        json={"approved": True, "author": "Maija", "basedOn": read},
     )
     assert r.json()["approvedBy"] == "Maija"
 
@@ -337,7 +340,8 @@ def test_post_texts_are_edited_approved_and_reapproved_after_a_change(client):
     assert post["approvedBy"] == "Maija"
     client.put(
         f"{base}/youtube",
-        json={"title": "Agentit!", "body": "Jakso 4", "author": "Maija"},
+        json={"title": "Agentit!", "body": "Jakso 4", "author": "Maija"}
+        | {"basedOn": read},
     )
     post = client.get(f"/api/s/{token}/episodes/{eid}").json()["videos"][0]["posts"][
         "youtube"

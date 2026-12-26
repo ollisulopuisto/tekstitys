@@ -11,3 +11,9 @@ export function h(tag, attrs = {}, ...children) {
   el.append(...children.flat().filter((c) => c !== null && c !== undefined && c !== false))
   return el
 }
+
+/** What a refused request says, with the post text as it is now if that is why. */
+export async function refusal(response) {
+  const said = await response.json().catch(() => ({}))
+  return Object.assign(new Error(said.error || response.statusText), { post: said.post })
+}

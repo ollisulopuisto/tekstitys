@@ -1,12 +1,38 @@
 import bisect
 import json
-import os
-import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from app import files
 from app.models.project import VideoMetadata
+
+
+class UnreadableCaptions(ValueError):
+    """A captions file that is damaged, or has a value the app cannot use."""
+
+
+# The longest time a file may hold, about 11 days. One position for all captions
+# reaches this far too (see apply_position_to_all).
+MAX_MS = 10**9
+
+
+def _number(value: Any, low: float, high: float) -> float:
+    try:
+        number = float(value)
+    except OverflowError as err:
+        raise ValueError("too large a number") from err
+    if not low <= number <= high:  # NaN is not, either
+        raise ValueError(f"{number} is not between {low} and {high}")
+    return number
+
+
+def _ms(value: Any) -> int:
+    return int(_number(value, -MAX_MS, MAX_MS))
+
+
+def _text(value: Any) -> str:
+    return "" if value is None else str(value)
 
 
 @dataclass
@@ -29,9 +55,9 @@ class WordSpan:
     @classmethod
     def from_dict(cls, d: dict[str, Any]) -> "WordSpan":
         return cls(
-            start_ms=int(d.get("startMs", 0)),
-            end_ms=int(d.get("endMs", 0)),
-            text=str(d.get("text", "")),
+            start_ms=_ms(d.get("startMs", 0)),
+            end_ms=_ms(d.get("endMs", 0)),
+            text=_text(d.get("text")),
             glue_to_previous=bool(d.get("glueToPrevious", False)),
         )
 
@@ -141,12 +167,12 @@ class CaptionSegment:
 
     @classmethod
     def from_dict(cls, d: dict[str, Any]) -> "CaptionSegment":
-        words_data = d.get("words", [])
+        words_data = d.get("words") or []
         words = [WordSpan.from_dict(w) for w in words_data]
         return cls(
-            start_ms=int(d.get("startMs", 0)),
-            end_ms=int(d.get("endMs", 0)),
-            text=str(d.get("text", "")),
+            start_ms=_ms(d.get("startMs", 0)),
+            end_ms=_ms(d.get("endMs", 0)),
+            text=_text(d.get("text")),
             words=words,
             break_after=bool(d.get("breakAfter", False)),
         )
@@ -733,9 +759,9 @@ class PositionOverride:
     @classmethod
     def from_dict(cls, d: dict[str, Any]) -> "PositionOverride":
         return cls(
-            start_ms=int(d.get("startMs", 0)),
-            end_ms=int(d.get("endMs", 0)),
-            y_pct=float(d.get("yPct", 80.0)),
+            start_ms=_ms(d.get("startMs", 0)),
+            end_ms=_ms(d.get("endMs", 0)),
+            y_pct=_number(d.get("yPct", 80.0), -1000, 1000),
         )
 
 
@@ -802,17 +828,17 @@ class CaptionStyle:
         return cls(
             template_id=str(d.get("templateId", "oneliner")),
             font_name=font_name,
-            font_size=round(int(d.get("fontSize", 65)) * scale),
+            font_size=round(_number(d.get("fontSize", 65), 1, 1500) * scale),
             text_color=str(d.get("textColor", "#ffffff")),
             highlight_color=str(d.get("highlightColor", "#ffff00")),
             outline_color=str(d.get("outlineColor", "#000000")),
-            outline_width=int(d.get("outlineWidth", 3)),
+            outline_width=int(_number(d.get("outlineWidth", 3), 0, 1000)),
             karaoke=bool(d.get("karaoke", True)),
             multiline=bool(d.get("multiline", True)),
             background_box=bool(d.get("backgroundBox", False)),
             glow_effect=bool(d.get("glowEffect", True)),
             justify_lines=bool(d.get("justifyLines", False)),
-            anchor_pct=float(d.get("anchorPct", 75.0)),
+            anchor_pct=_number(d.get("anchorPct", 75.0), -1000, 1000),
         )
 
 
@@ -871,6 +897,15 @@ STYLE_PRESETS: dict[str, CaptionStyle] = {
 }
 
 
+def _thumbnail(d: dict[str, Any]) -> dict[str, Any]:
+    kept: dict[str, Any] = {}
+    if "timeMs" in d:
+        kept["timeMs"] = None if d["timeMs"] is None else _ms(d["timeMs"])
+    if "title" in d:
+        kept["title"] = _text(d["title"])
+    return kept
+
+
 @dataclass
 class CaptionsFile:
     segments: list[CaptionSegment] = field(default_factory=list)
@@ -897,9 +932,18 @@ class CaptionsFile:
 
     @classmethod
     def from_dict(cls, d: dict[str, Any]) -> "CaptionsFile":
+        """Raises UnreadableCaptions for anything the app cannot use: nothing is
+        taken from a file by halves."""
+        try:
+            return cls._from_dict(d)
+        except (TypeError, ValueError, AttributeError, OverflowError) as err:
+            raise UnreadableCaptions(f"not a sound captions file ({err})") from err
+
+    @classmethod
+    def _from_dict(cls, d: dict[str, Any]) -> "CaptionsFile":
         segments_raw = d.get("segments", [])
         segments = [CaptionSegment.from_dict(s) for s in segments_raw]
-        overrides_raw = d.get("positionOverrides", [])
+        overrides_raw = d.get("positionOverrides") or []
         overrides = [PositionOverride.from_dict(o) for o in overrides_raw]
         style_raw = d.get("style", {})
         style = CaptionStyle.from_dict(style_raw) if style_raw else CaptionStyle()
@@ -908,24 +952,23 @@ class CaptionsFile:
             position_overrides=overrides,
             style=style,
             trim_start_ms=(
-                int(d["trimStartMs"]) if d.get("trimStartMs") is not None else None
+                _ms(d["trimStartMs"]) if d.get("trimStartMs") is not None else None
             ),
             trim_end_ms=(
-                int(d["trimEndMs"]) if d.get("trimEndMs") is not None else None
+                _ms(d["trimEndMs"]) if d.get("trimEndMs") is not None else None
             ),
-            thumbnail=dict(d.get("thumbnail") or {}),
+            thumbnail=_thumbnail(d.get("thumbnail") or {}),
         )
 
     @classmethod
     def from_json_str(cls, json_str: str) -> "CaptionsFile":
-        data = json.loads(json_str)
+        try:
+            data = json.loads(json_str)
+        except (ValueError, RecursionError) as err:
+            raise UnreadableCaptions(f"not a whole JSON file ({err})") from err
         if isinstance(data, list):
-            # Legacy format: bare array of segments
-            segments = [CaptionSegment.from_dict(s) for s in data]
-            return cls(segments=segments, position_overrides=[])
-        elif isinstance(data, dict):
-            return cls.from_dict(data)
-        return cls()
+            data = {"segments": data}  # Legacy format: bare array of segments
+        return cls.from_dict(data)
 
     def to_json_str(self, indent: int = 2) -> str:
         return json.dumps(self.to_dict(), indent=indent)
@@ -942,6 +985,9 @@ class ProjectState:
     trim_start_ms: int | None = None
     trim_end_ms: int | None = None
     thumbnail: dict[str, Any] = field(default_factory=dict)
+    # A captions file that is there but could not be read. Saving over it keeps
+    # it under another name first.
+    unreadable: Path | None = field(default=None, compare=False)
 
     @property
     def video_path(self) -> str | None:
@@ -961,6 +1007,12 @@ class ProjectState:
             is_hdr=probe_dict.get("isHdr") or False,
         )
         self.sidecar_path = f"{path}.capslap.json"
+        # What was open belongs to another video: saved now, it would replace
+        # this one's captions.
+        self.segments = []
+        self.position_overrides = []
+        self.thumbnail = {}
+        self.unreadable = None
         self.trim_start_ms = None
         self.trim_end_ms = None
         self.is_dirty = False
@@ -1047,6 +1099,8 @@ class ProjectState:
         self.is_dirty = True
 
     def load_sidecar(self, path: str | Path | None = None) -> bool:
+        """Whether there was a file to load. Raises UnreadableCaptions, and leaves
+        the project as it is, when there is one that cannot be read."""
         target = (
             Path(path)
             if path
@@ -1055,18 +1109,19 @@ class ProjectState:
         if not target or not target.exists():
             return False
         try:
-            content = target.read_text(encoding="utf-8")
-            cf = CaptionsFile.from_json_str(content)
-            self.segments = cf.segments
-            self.position_overrides = cf.position_overrides
-            self.style = cf.style
-            self.trim_start_ms = cf.trim_start_ms
-            self.trim_end_ms = cf.trim_end_ms
-            self.thumbnail = cf.thumbnail
-            self.is_dirty = False
-            return True
-        except (OSError, json.JSONDecodeError):
-            return False
+            cf = CaptionsFile.from_json_str(target.read_text(encoding="utf-8-sig"))
+        except (OSError, ValueError) as err:
+            self.unreadable = target
+            raise UnreadableCaptions(str(err)) from err
+        self.segments = cf.segments
+        self.position_overrides = cf.position_overrides
+        self.style = cf.style
+        self.trim_start_ms = cf.trim_start_ms
+        self.trim_end_ms = cf.trim_end_ms
+        self.thumbnail = cf.thumbnail
+        self.unreadable = None
+        self.is_dirty = False
+        return True
 
     def save_sidecar(self, path: str | Path | None = None) -> bool:
         target = (
@@ -1085,25 +1140,8 @@ class ProjectState:
                 trim_end_ms=self.trim_end_ms,
                 thumbnail=self.thumbnail,
             )
-            # A failed write must leave the last good sidecar untouched.
-            temporary = None
-            try:
-                with tempfile.NamedTemporaryFile(
-                    mode="w",
-                    encoding="utf-8",
-                    dir=target.parent,
-                    prefix=f".{target.name}.",
-                    suffix=".tmp",
-                    delete=False,
-                ) as stream:
-                    temporary = Path(stream.name)
-                    stream.write(cf.to_json_str())
-                    stream.flush()
-                    os.fsync(stream.fileno())
-                os.replace(temporary, target)
-            finally:
-                if temporary is not None:
-                    temporary.unlink(missing_ok=True)
+            files.replace(target, cf.to_json_str(), self.unreadable == target)
+            self.unreadable = None
             self.is_dirty = False
             return True
         except OSError:

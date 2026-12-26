@@ -25,6 +25,11 @@ comes back.
   15-hashtag cap, Instagram's five hashtags, TikTok's 2200 for scheduling
   tools, and the part shown before "more". The limits are in
   `static/platforms.js`; the services change them now and then.
+- **Two people at once.** Texts, approvals and corrected captions say which
+  version they were made from. If someone has changed it since, the portal
+  refuses with 412 and nothing is written over: a text editor shows both texts
+  to choose from, an approval shows the new text, and the caption page asks to
+  download the file. Pages left open over a portal update must be reloaded.
 - **Feedback.** Free-form notes on the episode, optionally tied to a video and
   a moment in it.
 - **Admin** (`/admin`, with the admin token): series, their links, episodes,
@@ -44,11 +49,16 @@ PORTAL_ADMIN_TOKEN=$(openssl rand -hex 24) uv run capslap-portal
 | `PORTAL_HOST` / `PORTAL_PORT` | `127.0.0.1` / `8080` | Where to listen |
 | `PORTAL_MAX_UPLOAD_MB` | `8192` | Largest video accepted |
 
-It speaks plain HTTP; put it behind HTTPS.
+It speaks plain HTTP; put it behind HTTPS. The app sends its token over plain
+HTTP only to a portal on the same computer, and the portal tells browsers to use
+HTTPS from their first visit on.
 
-The editor's key and the size of a request are checked before its body is read.
-A series link can leave at most 50 MB of corrected captions per video and 1000
-notes per episode; the editor's own versions are not counted. A new route gets
+Requests are not logged, as a client's link is in every one of them. A proxy in
+front that logs requests keeps the links in its own log.
+
+The key or the link, and the size of a request, are checked before its body is
+read. A series link can leave at most 500 corrected captions (50 MB) per video and
+1000 notes per episode; the editor's own versions are not counted. A new route gets
 its limit from `Gate` in `app.py`, and `tests/test_limits.py` goes over all of
 them.
 
@@ -82,7 +92,9 @@ cp portal/podman/*.container portal/podman/*.volume portal/podman/*.network \
 cp portal/podman/Caddyfile ~/.config/capslap-portal/
 cp portal/podman/portal.env.example ~/.config/capslap-portal/portal.env
 chmod 600 ~/.config/capslap-portal/portal.env
-$EDITOR ~/.config/capslap-portal/portal.env     # token (openssl rand -hex 24) and domain
+$EDITOR ~/.config/capslap-portal/portal.env     # token (openssl rand -hex 24)
+cp portal/podman/caddy.env.example ~/.config/capslap-portal/caddy.env
+$EDITOR ~/.config/capslap-portal/caddy.env      # domain
 
 # 4. Start.
 systemctl --user daemon-reload

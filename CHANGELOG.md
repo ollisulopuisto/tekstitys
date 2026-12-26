@@ -12,10 +12,53 @@ and this project adheres to [Calendar Versioning](https://calver.org/) (`vYY.MM.
   project it is based on.
 - The licences of the bundled fonts come with the app.
 
+### Security
+- The app sends the review portal's admin token only to an https address, or to a
+  portal on the same computer. A portal set with an http address elsewhere has to
+  get an https one.
+- A client's words are shown as they were written. A link in them is never opened
+  from the app.
+- A damaged or made-up captions file can no longer add text to a video that the
+  caption list does not show.
+- The video and speech engine of the packaged app uses the tools that come with it,
+  whatever is set in the environment. It no longer writes its error log to a fixed
+  place in a shared folder.
+- Review portal: clients' secret links are no longer in the server's log, and no
+  redirect leads to an unprotected address with the link in it. Browsers are told
+  to use https.
+- Review portal: a client no longer gets the texts of services the video does not
+  go to.
+- Review portal: nothing is read from someone without a real link, and a link can
+  leave at most 500 corrected captions per video.
+- Review portal under Podman: Caddy no longer gets the admin token. Its settings
+  are now in a file of their own, `caddy.env`; see the README before you update the
+  units.
+
 ### Fixed
+- A caption style or time that makes no sense no longer leaves Render waiting for
+  ever. The render ends, or the app says what went wrong.
+- A damaged file of saved styles no longer stops the app from starting, and is not
+  written over. The app says so, and keeps the file under another name.
+- Publishing ends with a message whatever the portal answers, instead of showing
+  "Publishing…" for ever.
 - Playing the video no longer edits the project. Each caption the playhead came
   to was re-timed, which could shorten overlapping captions, left the project
   unsaved and filled the undo history.
+- A damaged captions file no longer costs you your captions. The video opens
+  without them, the app says so, and the next save keeps the damaged file under
+  another name. Before, the previous video's captions could stay open and be saved
+  over the new video's file.
+- A client's review with something wrong in it changes nothing. Before, some
+  captions could change while the app said it could not read the review.
+- Review portal: a post text stays with its service when you switch tabs right
+  after typing.
+- Review portal: when two people change the same text or captions, neither writes
+  over the other. The page shows the other text and lets you choose. An approval
+  counts only for the text that was on the page.
+- Review portal: a video deleted during its upload, or uploaded twice at once, no
+  longer leaves a wrong or broken file.
+- Caption review page: opening an unreadable file over a password-protected one no
+  longer takes the password off.
 - The app quits at once while proofreading is running. With a one-hour English
   video it took over 20 seconds.
 

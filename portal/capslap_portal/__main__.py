@@ -20,6 +20,8 @@ def main() -> None:
         host=os.environ.get("PORTAL_HOST", "127.0.0.1"),
         port=int(os.environ.get("PORTAL_PORT", "8080")),
         proxy_headers=True,
+        # It would hold every client's secret link.
+        access_log=False,
     )
 
 

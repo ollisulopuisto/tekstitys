@@ -46,7 +46,7 @@ from PySide6.QtWidgets import (
 )
 
 from app.models.history import History
-from app.models.captions import CaptionsFile
+from app.models.captions import CaptionsFile, UnreadableCaptions
 from app.core_client import CoreClient
 from app.models.captions import (
     DEFAULT_MAX_CAPTION_WORDS,
@@ -681,6 +681,11 @@ class MainWindow(QMainWindow):
 
         self.status.showMessage("Ready. Drop a 1080p video or click Open Video.")
         self.toast = Toast(self, above=self.status)
+        if self.caption_panel.preset_manager.unreadable:
+            self.toast.say_error(
+                "Your saved styles could not be read. The file is kept: when you save"
+                " a style, it is set aside as presets.json.damaged."
+            )
 
     def _setup_connections(self) -> None:
         # Player signals
@@ -1539,7 +1544,13 @@ class MainWindow(QMainWindow):
         notes = "\n\n".join(
             f"#{n} “{text}”\n→ {comment}" for n, text, comment in comments
         )
-        QMessageBox.information(self, "Review Comments", f"{summary}\n\n{notes}")
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Icon.Information)
+        box.setWindowTitle("Review Comments")
+        # As it was written: a message box would open a link in it.
+        box.setTextFormat(Qt.TextFormat.PlainText)
+        box.setText(f"{summary}\n\n{notes}")
+        box.exec()
 
     def _say_what_is_missing(self) -> None:
         """What a command needs first: a video, or captions."""
@@ -1814,18 +1825,23 @@ class MainWindow(QMainWindow):
             return
         self.status.showMessage("Fetching captions from the portal…")
 
+        def answered(data: dict | None = None, error: str = "") -> None:
+            self.status.clearMessage()
+            if data is None:
+                self.toast.say_error(
+                    f"Could not get the captions from the portal: {error}"
+                )
+            else:
+                self.import_review_data(data)
+
         def work() -> None:
             try:
                 data = portal.latest_captions(int(video_id))
             except (PortalError, OSError, ValueError) as err:
                 message = str(err)
-                self._in_gui(
-                    lambda: self.toast.say_error(
-                        f"Could not get the captions from the portal: {message}"
-                    )
-                )
+                self._in_gui(lambda: answered(error=message))
                 return
-            self._in_gui(lambda: self.import_review_data(data))
+            self._in_gui(lambda: answered(data))
 
         threading.Thread(target=work, daemon=True).start()
 
@@ -2667,6 +2683,29 @@ class MainWindow(QMainWindow):
             )
             return
         self._history_loading = True
+        try:
+            self._show_video(file_path)
+        finally:
+            self._history_loading = False
+        # Opening a source loads its saved state, even after Discard. Older
+        # branches stay reachable, but must not silently replace that state.
+        self.project.is_dirty = False
+        self._record_history()
+
+        self.setWindowTitle(f"Tekstitys — {os.path.basename(file_path)}")
+        self.meta_lbl.setText(
+            f"File: {os.path.basename(file_path)}\n"
+            f"Path: {file_path}\n"
+            f"Size: {os.path.getsize(file_path) / (1024 * 1024):.1f} MB"
+        )
+        if self.project.unreadable:
+            self.toast.say_error(
+                f"The captions saved for {os.path.basename(file_path)} could not be "
+                "read, so none are shown. Saving will not replace that file, "
+                f"{self.project.unreadable.name}: it is kept under another name."
+            )
+
+    def _show_video(self, file_path: str) -> None:
         self.status.showMessage(f"Loading video: {os.path.basename(file_path)}...")
         self.timeline.reset_trim_range()
         self._sync_play_range()
@@ -2679,11 +2718,12 @@ class MainWindow(QMainWindow):
         self.render_btn.setEnabled(True)
 
         self.project.load_video(file_path, {})
-        self.project.position_overrides = []
-        self.project.thumbnail = {}
         self._apply_bug()  # this video may have the logo turned off
-        # Check if sidecar exists
-        if self.project.load_sidecar() and self.project.segments:
+        try:
+            self.project.load_sidecar()
+        except UnreadableCaptions:
+            pass  # load_video says so when the window is ready
+        if self.project.segments:
             self._restore_thumbnail()
             self.set_caption_segments(self.project.segments)
             if self.project.style:
@@ -2716,19 +2756,6 @@ class MainWindow(QMainWindow):
         # Trigger initial position sync
         self._on_position_changed(0)
         self.trigger_extract_thumbnail()
-
-        self._history_loading = False
-        # Opening a source loads its saved state, even after Discard. Older
-        # branches stay reachable, but must not silently replace that state.
-        self.project.is_dirty = False
-        self._record_history()
-
-        self.setWindowTitle(f"Tekstitys — {os.path.basename(file_path)}")
-        self.meta_lbl.setText(
-            f"File: {os.path.basename(file_path)}\n"
-            f"Path: {file_path}\n"
-            f"Size: {os.path.getsize(file_path) / (1024 * 1024):.1f} MB"
-        )
 
     def trigger_extract_thumbnail(
         self, time_ms: int | None = None, mark_changed: bool | None = None

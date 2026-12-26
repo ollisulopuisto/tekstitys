@@ -7,6 +7,7 @@ so the local style, positions and word timings stay authoritative.
 """
 
 import base64
+import copy
 import json
 import os
 import secrets
@@ -164,11 +165,11 @@ class ReviewMismatch(ValueError):
 
 
 def apply_review(segments: list[CaptionSegment], data: dict[str, Any]) -> ReviewResult:
-    """Apply a reviewed file's captions to `segments`, in place.
+    """Apply a reviewed file's captions to `segments`, in place, whole or not at all.
 
     The review page edits captions but never adds or removes one, so the files
-    line up cue by cue; a different count means it was made from other captions
-    and nothing is changed.
+    line up cue by cue; a different count means it was made from other captions.
+    Raises a ValueError then, and for anything else it cannot use.
     """
     reviewed = CaptionsFile.from_dict(data).segments
     if len(reviewed) != len(segments):
@@ -177,11 +178,17 @@ def apply_review(segments: list[CaptionSegment], data: dict[str, Any]) -> Review
             f"{len(segments)}. It was made from different captions."
         )
     review = data.get("review") or {}
+    if not isinstance(review, dict):
+        raise ValueError("odd review section")
+    changed = list(segments)
     result = ReviewResult(
         status=str(review.get("status", "")),
         reviewer=str(review.get("reviewer", "")).strip(),
     )
-    for seg, new in zip(segments, reviewed):
+    for number, new in enumerate(reviewed):
+        # On a copy: a mistake further on in the file must not leave this one half
+        # changed.
+        seg = changed[number] = copy.deepcopy(segments[number])
         if (new.start_ms, new.end_ms) != (seg.start_ms, seg.end_ms):
             set_segment_time(seg, new.start_ms, new.end_ms)
             result.time_changes += 1
@@ -189,10 +196,14 @@ def apply_review(segments: list[CaptionSegment], data: dict[str, Any]) -> Review
             # Rebuilds the word timings from ours, not the page's approximation.
             seg.update_text(new.text)
             result.text_changes += 1
-    for comment in review.get("comments") or []:
-        index = int(comment.get("index", -1))
-        if 0 <= index < len(segments):
-            text = str(comment.get("text", "")).strip()
-            if text:
-                result.comments.append((index + 1, segments[index].text, text))
+    try:
+        for comment in review.get("comments") or []:
+            index = int(comment.get("index", -1))
+            text = str(comment.get("text") or "").strip()
+            if 0 <= index < len(changed) and text:
+                result.comments.append((index + 1, changed[index].text, text))
+    except (TypeError, AttributeError, OverflowError) as err:
+        raise ValueError(f"odd comments ({err})") from err
+    if result.changed:
+        segments[:] = changed
     return result
