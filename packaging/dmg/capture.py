@@ -19,7 +19,7 @@ def capture(mount: Path, directory: Path) -> None:
     try:
         for label, bounds in [
             # Match the layout window saved by restyle.APPLESCRIPT.
-            ("initial", "{80, 80, 855, 840}"),
+            ("initial", "{80, 80, 855, 620}"),
             ("enlarged", "{20, 20, 1300, 920}"),
         ]:
             script = """on run argv

@@ -3,7 +3,9 @@
 Releases are calendar-versioned (`vYY.MM.DD.N`) and built by GitHub Actions
 for Apple Silicon macOS. Pushing a `v*` tag starts
 `.github/workflows/release.yml`, which builds the app and publishes
-`Tekstitys-macos-arm64.dmg` to the GitHub release for that tag.
+`Tekstitys-macos-arm64.dmg` to the GitHub release for that tag, with the source
+code of the GPL proofreading libraries
+(`proofreading-corresponding-sources.tar.gz`) beside it. Keep both on the page.
 
 ## Prepare a release
 
@@ -49,5 +51,5 @@ mkdir -p installer
 ditto Tekstitys.app installer/Tekstitys.app
 ln -sfn /Applications installer/Applications
 hdiutil create -volname "Tekstitys" -srcfolder installer \
-  -ov -format UDZO Tekstitys-macos-arm64.dmg
+  -ov -format ULMO Tekstitys-macos-arm64.dmg
 ```

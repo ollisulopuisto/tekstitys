@@ -11,7 +11,7 @@ and atomically replaces the image. App contents are not edited. No extra Python
 packages, downloaded executables, runner jobs, cache or artifact retention.
 
 `welcome*.png` is 4096 x 2160 at 72 dpi. The approved 775-point composition is
-anchored top-left; extra space is flat #171a20. Standard initial Finder bounds are 775 x 760
+anchored top-left; extra space is flat #171a20. Standard initial Finder bounds are 775 x 540
 including window chrome. Icon positions are (199,247) and (576,247), size 128,
 label size 16.
 A matching background colour is set before the picture, but Finder may ignore
@@ -46,11 +46,9 @@ are not visual acceptance. This opt-in is ignored outside GitHub Actions.
 Artwork source: `render_backgrounds.py`, Pillow and DejaVu Sans (development-only).
 The committed PNGs require no image library at packaging time. The standard layout expects only the app and Applications at the visible root.
 Unexpected extra files fail closed rather than hiding their content or leaving
-black labels on dark art. The one whitelisted exception here is
-proofreading-corresponding-sources.tar.gz, declared with --extra and positioned
-at (388,560) inside a third light well at (270,480)-(505,680) below the install
-pair, under the taller 775 x 760 initial window - the same pattern Solmu uses
-for its Documentation folder.
+black labels on dark art. Another file needs --extra with a position, a light well
+of its own in the picture and a taller window. Tekstitys has none: the
+corresponding sources of the proofreading libraries are on the release page.
 
 The owner requested Finnish + English together on 11 November 2026.
 Finnish instructions use natural imperative wording; key senses checked against

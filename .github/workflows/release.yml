@@ -130,6 +130,9 @@ jobs:
           [ "$(plutil -extract LSBackgroundOnly raw -o - "$PLIST")" = "false" ]
           [ "$(plutil -extract LSUIElement raw -o - "$PLIST")" = "false" ]
 
+      - name: Follow every library reference in the bundle
+        run: python3 scripts/ci/check_bundle_libraries.py pyside/dist/Tekstitys.app
+
       - name: Smoke-test the bundled core binary
         run: |
           CORE="pyside/dist/Tekstitys.app/Contents/Frameworks/rust/target/release/core"
@@ -227,19 +230,30 @@ jobs:
           WHISPER="pyside/dist/Tekstitys.app/Contents/Frameworks/rust/bin/whisper-cli-macos-arm64"
           LIBS="pyside/dist/Tekstitys.app/Contents/Frameworks/rust/bin/lib/libinternal"
           DYLD_LIBRARY_PATH="$LIBS" "$WHISPER" --help >/dev/null
+          # Every library they need is in the app.
+          BIN="pyside/dist/Tekstitys.app/Contents/Frameworks/rust/bin"
+          "$BIN/ffmpeg" -version >/dev/null
+          "$BIN/ffprobe" -version >/dev/null
+          # A trial build also downloads the speech model and transcribes, on the
+          # processor: the signed worker must be able to load what it downloads.
+          python3 scripts/ci/worker_smoke.py \
+            pyside/dist/Tekstitys.app/Contents/MacOS/orukeet-worker \
+            ${{ github.event_name == 'workflow_dispatch' && '--model' || '' }}
 
       - name: Create macOS disk image
         working-directory: pyside/dist
         run: |
           mkdir installer
           ditto Tekstitys.app installer/Tekstitys.app
-          # Ship corresponding sources with every DMG, not just a source URL.
-          tar --exclude='__pycache__' -czf installer/proofreading-corresponding-sources.tar.gz -C ../.. dist/corresponding-sources scripts/voikko/ci_collect_macos.py scripts/voikko/bundle_native.py scripts/voikko/verify_macos_signatures.py scripts/voikko/LICENSE scripts/voikko/README.md pyside/punakyna
+          # Published beside the DMG on the release page, not just as a source
+          # URL: the GPL asks for the sources in the same place as the app.
+          tar --exclude='__pycache__' -czf proofreading-corresponding-sources.tar.gz -C ../.. dist/corresponding-sources scripts/voikko/ci_collect_macos.py scripts/voikko/bundle_native.py scripts/voikko/verify_macos_signatures.py scripts/voikko/LICENSE scripts/voikko/README.md pyside/punakyna
           ln -s /Applications installer/Applications
-          hdiutil create -volname "Tekstitys" -srcfolder installer -ov -format UDZO Tekstitys-macos-arm64.dmg
-          python3 ../../packaging/dmg/restyle.py Tekstitys-macos-arm64.dmg "Tekstitys.app" ../../packaging/dmg/welcome-tekstitys.png --extra "proofreading-corresponding-sources.tar.gz=388,560"
+          hdiutil create -volname "Tekstitys" -srcfolder installer -ov -format UDRO Tekstitys-macos-arm64.dmg
+          python3 ../../packaging/dmg/restyle.py Tekstitys-macos-arm64.dmg "Tekstitys.app" ../../packaging/dmg/welcome-tekstitys.png
           codesign --force --timestamp --sign "Developer ID Application: Olli Sulopuisto (LWSR8T5392)" Tekstitys-macos-arm64.dmg
           codesign --verify --verbose=2 Tekstitys-macos-arm64.dmg
+          python3 ../../scripts/ci/check_bundle_size.py Tekstitys.app Tekstitys-macos-arm64.dmg
 
       - name: Notarize and staple disk image
         working-directory: pyside/dist
@@ -279,6 +293,7 @@ jobs:
           path: |
             pyside/dist/Tekstitys-macos-arm64.dmg
             pyside/dist/appcast.xml
+            pyside/dist/proofreading-corresponding-sources.tar.gz
 
   release:
     needs: [build, tests]
@@ -293,6 +308,12 @@ jobs:
           name: Tekstitys-macos-arm64
           path: artifacts
 
+      - name: Check that the app and its corresponding sources are both there
+        run: |
+          set -euo pipefail
+          test -s "artifacts/Tekstitys-macos-arm64.dmg"
+          test -s "artifacts/proofreading-corresponding-sources.tar.gz"
+
       - name: Create GitHub Release
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
@@ -305,5 +326,9 @@ jobs:
             ticket is stapled to the disk image.
 
             See CHANGELOG.md for what's in this release.
+
+            The source code of the Finnish proofreading libraries in the app
+            (GPL) is in proofreading-corresponding-sources.tar.gz below. You do
+            not need it to use the app.
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

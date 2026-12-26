@@ -59,6 +59,27 @@ def context(cues: tuple[Cue, ...], row: int):
     return text, start, end
 
 
+class _Dictionary:
+    """Voikko that remembers its answers about a word. Each caption is checked
+    with its neighbours, so every word comes up at least three times, and a word
+    Voikko does not know takes about 15 ms (an English video is full of them)."""
+
+    def __init__(self, voikko):
+        self._voikko = voikko
+        for name in ("analyze", "spell", "suggest"):
+            setattr(self, name, lru_cache(maxsize=50_000)(getattr(voikko, name)))
+
+    def __getattr__(self, name):
+        return getattr(self._voikko, name)
+
+
+@lru_cache(maxsize=1)
+def dictionary():
+    from punakyna.backend_voikko import get_voikko
+
+    return _Dictionary(get_voikko())
+
+
 @lru_cache(maxsize=4096)
 def _check(text: str, style: bool):
     from punakyna.pipeline import check_text
@@ -78,6 +99,7 @@ def _check(text: str, style: bool):
     return tuple(
         check_text(
             text,
+            voikko=dictionary(),
             style_profile={
                 "prefer_active": style,
                 "max_sentence_words": 15 if style else 0,
@@ -86,13 +108,17 @@ def _check(text: str, style: bool):
     )
 
 
-def check_snapshot(cues: tuple[Cue, ...], mode: str):
-    """Return per-row issues, or raise for a visible unavailable status."""
+def check_snapshot(cues: tuple[Cue, ...], mode: str, stopped=lambda: False):
+    """Return per-row issues, or raise for a visible unavailable status.
+
+    None once `stopped` says that nobody waits for the answer any more."""
     if mode == "off":
         return tuple(() for _ in cues)
     configure_bundle()
     rows = []
     for row, cue in enumerate(cues):
+        if stopped():
+            return None
         text, offset, end = context(cues, row)
         issues = []
         for finding in _check(text, mode == "style"):

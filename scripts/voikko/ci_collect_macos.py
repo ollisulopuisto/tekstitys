@@ -254,9 +254,11 @@ def main():
         '(macOS/arm64)',
         'sekä voikko-fi-sanaston. Vastaava lähdekoodi on vapaasti '
         'saatavilla',
-        'kustakin osoitteesta; tarkat lähdepaketit toimitetaan '
-        'paketin mukana',
-        'jakelukanavassa (corresponding-sources/). Paketin täsmällinen',
+        'kustakin osoitteesta; tarkat lähdepaketit ovat samalla '
+        'julkaisusivulla',
+        'kuin ohjelma: proofreading-corresponding-sources.tar.gz,',
+        'https://github.com/ollisulopuisto/tekstitys/releases .',
+        'Paketin täsmällinen',
         'rakennusohje on Tekstitys-lähdevarastossa:',
         'scripts/voikko/ci_collect_macos.py,',
         'bundle_native.py sekä .github/workflows/release.yml.',

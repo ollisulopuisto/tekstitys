@@ -104,6 +104,16 @@ def main() -> int:
             request = json.loads(line)
             request_id = request.get("id")
             try:
+                if request.get("action") == "smoke":
+                    # No model needed: what the packaged worker must have in it.
+                    import huggingface_hub  # noqa: F401, PLC0415 - downloads
+
+                    samples = sum(s.size for _, s in windows(request["audio"]))
+                    print(
+                        json.dumps({"id": request_id, "result": {"samples": samples}}),
+                        flush=True,
+                    )
+                    continue
                 if model is None:
                     model = _load_model()
                 if request.get("action") == "install":

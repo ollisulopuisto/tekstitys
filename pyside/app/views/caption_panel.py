@@ -1315,15 +1315,9 @@ class CaptionPanelWidget(QWidget):
         """Highlight and reveal the cue currently under the video playhead."""
         if self.playhead_segment is segment:
             return
-        previous = self._row_for(self.playhead_segment)
         self.playhead_segment = segment
         self._update_strip()
         current = self._row_for(segment)
-        for row in {previous, current} - {-1}:
-            for column in range(self.cue_table.columnCount()):
-                item = self.cue_table.item(row, column)
-                if item:
-                    item.setBackground(QColor())
         if current >= 0:
             # Follow playback with the table's normal blue selection. Suppress
             # the selection callback: it seeks to the selected cue's start.
@@ -1407,8 +1401,17 @@ class CaptionPanelWidget(QWidget):
         col = item.column()
         if not (0 <= row < len(self.segments)):
             return
+        # The table also reports a change of colour, font or tooltip here. Only a
+        # cell that says something else than its caption was edited.
+        seg = self.segments[row]
+        shown = {
+            COL_START: format_timestamp(seg.start_ms),
+            COL_END: format_timestamp(seg.end_ms),
+            COL_TEXT: seg.text,
+        }
+        if item.text() == shown.get(col, item.text()):
+            return
         if col == COL_TEXT:
-            seg = self.segments[row]
             seg.update_text(item.text())
             self._invalidate_spell_cache(row)
             self._refresh_duration_cell(row)
