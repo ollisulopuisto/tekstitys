@@ -170,6 +170,76 @@ def test_going_through_the_history_is_never_an_edit_itself(qtbot):
     window.project.is_dirty = False
 
 
+def test_opening_a_video_is_not_an_edit(qtbot, sample_video, tmp_path):
+    """What the app finds out about a video after it is open (its length, its first
+    frame) is no step to undo, and undoing everything leaves the whole video."""
+    import base64
+    import shutil
+    from concurrent.futures import Future
+    from PySide6.QtCore import QBuffer, QIODevice
+    from PySide6.QtGui import QImage
+
+    window = _window(qtbot)
+    image = QImage(16, 9, QImage.Format.Format_RGB32)
+    image.fill(0)
+    buffer = QBuffer()
+    buffer.open(QIODevice.OpenModeFlag.WriteOnly)
+    image.save(buffer, "PNG")
+    png = base64.b64encode(bytes(buffer.data())).decode()
+
+    def call(method, *_args):
+        result = Future()
+        frame = {"imageData": f"data:image/png;base64,{png}"}
+        result.set_result(frame if method == "extractFrame" else {})
+        return result
+
+    window.core.call = call
+    video = tmp_path / "video.mp4"
+    shutil.copy(sample_video, video)
+    window.load_video(str(video))
+    # Before the length is known, as someone quick would.
+    window.set_caption_segments([CaptionSegment(0, 1000, "A")])
+    qtbot.waitUntil(lambda: window.timeline.duration_ms > 0, timeout=10000)
+    qtbot.wait(200)
+    history = window._histories[window._history_key()]
+    assert len(history.nodes) == 2
+    for _ in range(3):
+        window._undo_project()
+    assert len(history.nodes) == 2
+    assert window.project.segments == []
+    assert window.timeline.trim_start_ms == 0
+    assert window.timeline.trim_end_ms == window.timeline.duration_ms
+    window._redo_project()
+    assert window.project.segments[0].text == "A"
+    window.project.is_dirty = False
+
+
+def test_opening_a_video_leaves_its_saved_project_as_it_was(
+    qtbot, sample_video, tmp_path
+):
+    import shutil
+
+    video = tmp_path / "video.mp4"
+    shutil.copy(sample_video, video)
+    window = _window(qtbot)
+    asked = []
+    call = window.core.call
+    window.core.call = lambda *a: (
+        asked.append(a[1]["timeMs"]) if a[0] == "extractFrame" else None,
+        call(*a),
+    )[1]
+    saved = ProjectState(
+        segments=[CaptionSegment(0, 1000, "A")],
+        thumbnail={"timeMs": 1500, "headline": "Hi"},
+    )
+    assert saved.save_sidecar(tmp_path / "video.mp4.capslap.json")
+    window.load_video(str(video))
+    qtbot.waitUntil(lambda: window.timeline.duration_ms > 0, timeout=10000)
+    assert window.project.segments
+    assert asked == [1500]  # its own frame, not the one at the start as well
+    assert not window.project.is_dirty
+
+
 def test_qt_window_branches_style_trim_and_close_cancel(qtbot, monkeypatch):
     from dataclasses import replace
     from PySide6.QtGui import QCloseEvent
