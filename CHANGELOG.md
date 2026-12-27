@@ -7,6 +7,8 @@ and this project adheres to [Calendar Versioning](https://calver.org/) (`vYY.MM.
 
 ## [Unreleased]
 
+## [v26.12.27.1] - 2026-12-27
+
 ### Added
 - Undo and redo say what they did, for example "Undid: split caption", with the way
   back in the message. The captions they changed light up for a moment, and the list
