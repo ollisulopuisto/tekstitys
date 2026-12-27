@@ -230,7 +230,7 @@ def test_opening_a_video_leaves_its_saved_project_as_it_was(
     )[1]
     saved = ProjectState(
         segments=[CaptionSegment(0, 1000, "A")],
-        thumbnail={"timeMs": 1500, "headline": "Hi"},
+        thumbnail={"timeMs": 1500, "title": "Hi"},
     )
     assert saved.save_sidecar(tmp_path / "video.mp4.capslap.json")
     window.load_video(str(video))
@@ -320,7 +320,7 @@ def test_source_load_resets_metadata_but_keeps_separate_session_trees(
     window.caption_panel.cue_table.item(0, COL_TEXT).setText("A edited")
     a_history = window._histories[str(a)]
     monkeypatch.setattr(window.player, "load_video", lambda *_: None)
-    monkeypatch.setattr(window, "trigger_extract_thumbnail", lambda *_: None)
+    monkeypatch.setattr(window, "trigger_extract_thumbnail", lambda *_, **__: None)
     monkeypatch.setattr(window._frame_rate_probe, "start", lambda *_: None)
     window.load_video(str(b))
     assert window.project.video_path == str(b)

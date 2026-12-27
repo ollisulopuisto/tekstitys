@@ -12,6 +12,12 @@ and this project adheres to [Calendar Versioning](https://calver.org/) (`vYY.MM.
   back in the message. The captions they changed light up for a moment, and the list
   goes to them.
 
+### Fixed
+- Undoing all the way to the start no longer trims the video to a tenth of a second,
+  and Redo works from there.
+- Opening a video keeps the thumbnail frame saved with it, and no longer counts as an
+  unsaved change. The frame was replaced by the first one of the video.
+
 ### Changed
 - Messages ease in and out. With Reduce Motion on in System Settings nothing moves,
   and changed captions have an outline for a moment instead. Nothing moves while the
