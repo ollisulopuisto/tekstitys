@@ -12,6 +12,7 @@ from pool_guard import clean_up
 from PySide6.QtCore import QCoreApplication, QSettings
 from PySide6.QtWidgets import QMessageBox
 
+from app import motion
 from app.services import secret_store, whatsnew
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -56,6 +57,13 @@ def isolated_settings(qapp, tmp_path_factory):
         if re.search(r"token|passw|secret|api.?key|credential", key, re.IGNORECASE)
     ]
     assert not secrets, f"kept in plain text, not in the Keychain: {secrets}"
+
+
+@pytest.fixture(autouse=True)
+def nothing_moves(monkeypatch):
+    """As with reduced motion, whatever the machine is set to: what a test looks at
+    is there at once. tests/test_motion.py turns motion on."""
+    monkeypatch.setattr(motion, "reduced", lambda: True)
 
 
 class MemoryStore:
