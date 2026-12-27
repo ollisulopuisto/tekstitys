@@ -156,3 +156,33 @@ def test_startup_shows_unseen_notes_once(qtbot):
 )
 def test_a_notes_marks_become_html(note, shown):
     assert whatsnew.note_html(note) == shown
+
+
+def test_a_test_version_is_named_and_the_release_after_it_is_news(qtbot, monkeypatch):
+    """The number remembered must be one that every version can compare."""
+    from PySide6.QtCore import QSettings
+
+    from app.views.main_window import MainWindow
+
+    release = ("v26.12.26.1", ["out already"])
+    test = ("v26.12.26.1.57", ["new"])
+    monkeypatch.setattr(whatsnew, "packaged_version", lambda: "26.12.26.1 test bc6fd10")
+    window = MainWindow()
+    qtbot.addWidget(window)
+    opened = []
+    monkeypatch.setattr(
+        window,
+        "_open_whats_new",
+        lambda current, entries: opened.append((current, entries)),
+    )
+    QSettings().setValue(whatsnew.QSETTINGS_KEY, release[0])
+    monkeypatch.setattr(window, "_whats_new_entries", lambda: [test, release])
+    window._maybe_show_whats_new()
+    window._maybe_show_whats_new()
+    assert opened == [("v26.12.26.1 test bc6fd10", [test])]
+    assert "<h3>v26.12.26.1 test bc6fd10</h3>" in window._whats_new_html([test])
+    assert "<h3>v26.12.26.1</h3>" in window._whats_new_html([release])
+    later = ("v26.12.28.1", ["later"])
+    monkeypatch.setattr(window, "_whats_new_entries", lambda: [later, release])
+    window._maybe_show_whats_new()
+    assert opened[-1] == ("v26.12.28.1", [later])
