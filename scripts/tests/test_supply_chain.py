@@ -40,8 +40,7 @@ class SupplyChainTests(unittest.TestCase):
         self.assertEqual(len(publishers), 2)
         for publish in publishers:
             self.assertIn("    permissions:\n      contents: write\n", publish)
-            for word in ("uv ", "pip", "npm", "brew", "id-token"):
-                self.assertNotIn(word, publish)
+            self.assertNotRegex(publish, r"\b(uv|uvx|pip3?|npm|npx|brew|id-token)\b")
             self.assertLessEqual(
                 set(re.findall(r"secrets\.(\w+)", publish)), {"GITHUB_TOKEN"}
             )
