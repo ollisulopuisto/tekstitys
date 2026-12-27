@@ -7,6 +7,11 @@ and this project adheres to [Calendar Versioning](https://calver.org/) (`vYY.MM.
 
 ## [Unreleased]
 
+### Added
+- "Offer test versions too", in Help and in Settings under General. With it on, Check
+  for Updates also finds versions that are not released yet. It is off unless you turn
+  it on, and a test version stays until the next release replaces it.
+
 ## [v26.12.27.1] - 2026-12-27
 
 ### Added

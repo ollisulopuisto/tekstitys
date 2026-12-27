@@ -286,6 +286,12 @@ COMMANDS: dict[str, Command] = {
             None,
             "Look for a newer version and install it.",
         ),
+        Command(
+            "test_versions",
+            "Offer test versions too",
+            None,
+            "Let Check for updates find versions that are not released yet.",
+        ),
     )
 }
 

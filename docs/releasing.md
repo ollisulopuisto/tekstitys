@@ -26,6 +26,31 @@ code of the GPL proofreading libraries
    compressed DMG from `Tekstitys.app` and attaches it to the tag's GitHub
    release.
 
+## Publish a test version
+
+A test version is offered by the ordinary Check for Updates… to those who turned on
+"Offer test versions too". Everyone else's app passes it over.
+
+```sh
+gh workflow run release.yml --ref main -f test_version=true
+```
+
+It is built, signed, notarized and tested as a release is, from `main` only. Its
+number is the latest published release's with the build's own after it, for example
+`26.12.26.1.57`, so every later release replaces it. The app and the update window call
+it "26.12.26.1 test bc6fd10". Its notes are all that `CHANGELOG.md` has above that
+release, so there has to be something there.
+
+The build is published as a pre-release, tagged `test-26.12.26.1.57`. Then the job adds
+it, marked, to the `appcast.xml` of the latest release, which is the feed every app
+reads. The next release has a feed of its own, without it.
+
+Sparkle never installs an older version. A test version must therefore open and save
+the same files as the release: do not publish one that changes the captions file or the
+settings so that the release cannot read them.
+
+## Requirements and secrets
+
 The bundled Whisper runtime requires macOS 15 or later, and the app's minimum
 system version is set to match. The release workflow signs the app with the
 Developer ID Application certificate and enables Hardened Runtime, then signs,

@@ -36,6 +36,12 @@ class BundleVersionTests(unittest.TestCase):
                 bundle_version(root, {"GITHUB_REF_TYPE": "branch"}), "26.10.29.1"
             )
 
+    def test_a_test_version_has_its_name_in_the_app_and_its_number_for_sparkle(self):
+        with patch.dict("os.environ", {"GITHUB_SHA": "bc6fd10aaaa"}):
+            plist = self.run_spec(voikko=True, version="26.12.26.1.57")["info_plist"]
+        self.assertEqual(plist["CFBundleVersion"], "26.12.26.1.57")
+        self.assertEqual(plist["CFBundleShortVersionString"], "26.12.26.1 test bc6fd10")
+
     def test_invalid_release_tags_fail_instead_of_falling_back(self):
         for tag in ("", "vbanana", "26.10.29.1", "v26.10.29.0", "v26.02.30.1"):
             with self.subTest(tag=tag), self.assertRaises(ValueError):
@@ -48,7 +54,7 @@ class BundleVersionTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 bundle_version(root, {})
 
-    def run_spec(self, voikko: bool) -> dict:
+    def run_spec(self, voikko: bool, version: str = "") -> dict:
         """Execute the real spec, as on a Mac, with inert packaging objects, and
         return what it gives BUNDLE. Nothing is built, no models are imported,
         and no native executable is run. The Finnish library is collected only
@@ -82,6 +88,12 @@ class BundleVersionTests(unittest.TestCase):
             "BUNDLE": lambda *args, **kwargs: bundle_calls.append(kwargs),
         }
         is_file = Path.is_file
+        read_text = Path.read_text
+
+        def changelog(path, *args, **kwargs):
+            if version and path.name == "CHANGELOG.md":
+                return f"## [v{version}] - 2026-12-28\n- new\n"
+            return read_text(path, *args, **kwargs)
 
         def collected(path):
             if path.name == "libvoikko.1.dylib":
@@ -91,10 +103,13 @@ class BundleVersionTests(unittest.TestCase):
         with (
             patch.dict(sys.modules, {"PyInstaller.utils.hooks": hooks}),
             patch.object(Path, "is_file", collected),
+            patch.object(Path, "read_text", changelog),
             patch.object(sys, "platform", "darwin"),
             patch.dict(
                 "os.environ",
-                {"GITHUB_REF_TYPE": "tag", "GITHUB_REF_NAME": "v26.10.30.2"},
+                {"GITHUB_REF_TYPE": "branch"}
+                if version
+                else {"GITHUB_REF_TYPE": "tag", "GITHUB_REF_NAME": "v26.10.30.2"},
             ),
         ):
             runpy.run_path(str(ROOT / "pyside" / "tekstitys.spec"), globals_)

@@ -2202,7 +2202,22 @@ class MainWindow(QMainWindow):
             QAction.MenuRole.ApplicationSpecificRole,
         )
         self._menu_actions[-1].setVisible(updates.shared().available())
+        add(help_menu, "test_versions", self._toggle_test_versions)
+        self.test_versions_action = self._menu_actions[-1]
+        self.test_versions_action.setCheckable(True)
+        self.test_versions_action.setChecked(updates.test_versions())
+        self.test_versions_action.setVisible(updates.shared().available())
         QTimer.singleShot(0, updates.shared().start)
+
+    def _toggle_test_versions(self) -> None:
+        self._set_test_versions(not updates.test_versions())
+
+    def _set_test_versions(self, on: bool) -> None:
+        """Chosen in the menu, the palette or Settings; all of them show it."""
+        updates.set_test_versions(on)
+        self.test_versions_action.setChecked(on)
+        if self.settings_window is not None:
+            self.settings_window.test_versions.setChecked(on)
 
     def show_command_palette(self) -> None:
         """Cmd/Ctrl+K: jump to a caption or run a menu action."""
@@ -2251,7 +2266,7 @@ class MainWindow(QMainWindow):
             if not items:
                 continue
             bullets = "".join(f"<li>{whatsnew.note_html(item)}</li>" for item in items)
-            parts.append(f"<h3>{version}</h3><ul>{bullets}</ul>")
+            parts.append(f"<h3>{whatsnew.shown_name(version)}</h3><ul>{bullets}</ul>")
         return "".join(parts)
 
     def _open_whats_new(self, current: str, entries: list) -> None:
@@ -2268,7 +2283,7 @@ class MainWindow(QMainWindow):
         if current is None:
             self.toast.say("This build has no release notes.")
             return
-        self._open_whats_new(current, entries)
+        self._open_whats_new(whatsnew.shown_name(current), entries)
         QSettings().setValue(whatsnew.QSETTINGS_KEY, current)
 
     def _maybe_show_whats_new(self) -> None:
@@ -2288,7 +2303,7 @@ class MainWindow(QMainWindow):
         )
         if not unseen:
             return
-        self._open_whats_new(current, unseen)
+        self._open_whats_new(whatsnew.shown_name(current), unseen)
         QSettings().setValue(whatsnew.QSETTINGS_KEY, current)
 
     def _build_timeline_toolbar(self) -> QHBoxLayout:
@@ -2457,6 +2472,7 @@ class MainWindow(QMainWindow):
         if self.settings_window is None:
             self.settings_window = SettingsWindow(self.core, parent=self)
             self.settings_window.engine_changed.connect(self._choose_backend)
+            self.settings_window.test_versions_chosen.connect(self._set_test_versions)
         self.settings_window.open_pane(pane)
 
     def _choose_backend(self, backend: str) -> None:

@@ -177,6 +177,13 @@ def test_a_copy_that_cannot_update_says_so(make):
     window.open_pane("General")
     assert not window.auto_update.isEnabled()
     assert "cannot update itself" in window.update_help.text()
+    assert not window.test_versions.isEnabled()
+
+
+def test_the_help_says_that_there_is_no_way_back_by_itself(make):
+    window = make()
+    assert not window.test_versions.isChecked()
+    assert "stays until the next release" in window.test_help.text()
 
 
 def test_a_model_is_downloaded_where_it_is_chosen(make):
