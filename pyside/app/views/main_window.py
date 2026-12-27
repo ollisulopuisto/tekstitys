@@ -45,6 +45,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from app.models.changes import changed_rows, describe
 from app.models.history import History
 from app.models.captions import CaptionsFile, UnreadableCaptions
 from app.core_client import CoreClient
@@ -268,7 +269,18 @@ class MainWindow(QMainWindow):
         self._history_loading = False
         self._record_history()
 
+    def _trim_to_keep(self) -> tuple[int | None, int | None]:
+        """The trim for the history. The whole video has none, so a step made before
+        the video's length was known fits it afterwards too."""
+        line = self.timeline
+        if not line.duration_ms:
+            return self.project.trim_start_ms, self.project.trim_end_ms
+        if line.trim_start_ms <= 0 and line.trim_end_ms >= line.duration_ms:
+            return None, None
+        return line.trim_start_ms, line.trim_end_ms
+
     def _snapshot(self) -> dict:
+        trim_start_ms, trim_end_ms = self._trim_to_keep()
         # Loading a caption without word times gives it some. Do so here too, or
         # going back to a step would look like a new edit.
         segments = []
@@ -281,8 +293,8 @@ class MainWindow(QMainWindow):
             segments=segments,
             position_overrides=self.project.position_overrides,
             style=self.project.style,
-            trim_start_ms=self.timeline.trim_start_ms,
-            trim_end_ms=self.timeline.trim_end_ms,
+            trim_start_ms=trim_start_ms,
+            trim_end_ms=trim_end_ms,
             thumbnail=self.project.thumbnail,
         ).to_dict()
 
@@ -292,6 +304,9 @@ class MainWindow(QMainWindow):
     def _record_history(self) -> None:
         if self._history_loading or self._history_restoring:
             return
+        # Showing a step does this too. Without it here, going back to one that has
+        # no position would look like a new edit, and Redo would lose its way.
+        self.project.ensure_position()
         value = self._snapshot()
         key = self._history_key()
         if key not in self._histories:
@@ -314,7 +329,11 @@ class MainWindow(QMainWindow):
             self.set_caption_segments(saved.segments)
             self.caption_panel.set_style(saved.style)
             self.player.canvas.set_style(saved.style)
-            self.timeline.set_trim_range(saved.trim_start_ms, saved.trim_end_ms)
+            if saved.trim_start_ms is None or saved.trim_end_ms is None:
+                self.timeline.reset_trim_range()
+            else:
+                self.timeline.set_trim_range(saved.trim_start_ms, saved.trim_end_ms)
+            self._sync_play_range()
             self._restore_thumbnail()
             self.project.is_dirty = True
             self.schedule_preview_layout()
@@ -323,14 +342,31 @@ class MainWindow(QMainWindow):
             self._history_restoring = False
 
     def _undo_project(self) -> None:
-        self.caption_panel.commit_active_editor()
-        self._record_history()
-        self._restore_history(self._histories[self._history_key()].undo())
+        self._step_in_history(back=True)
 
     def _redo_project(self) -> None:
+        self._step_in_history(back=False)
+
+    def _step_in_history(self, *, back: bool) -> None:
+        """Undo or redo, say what that did, and show it on the captions."""
         self.caption_panel.commit_active_editor()
         self._record_history()
-        self._restore_history(self._histories[self._history_key()].redo())
+        history = self._histories[self._history_key()]
+        left = history.nodes[history.current].value
+        shown = history.undo() if back else history.redo()
+        if shown is None:
+            return
+        self._restore_history(shown)
+        if back:
+            text = f"Undid: {describe(shown, left)}"
+            way_back = ("Redo", self._redo_project)
+        else:
+            text = f"Redid: {describe(left, shown)}"
+            way_back = ("Undo", self._undo_project)
+        self.toast.say(text, action=way_back)
+        self.caption_panel.row_flash.flash(
+            changed_rows(shown, left), still=self.player.is_playing()
+        )
 
     def _show_history_branches(self) -> None:
         self.caption_panel.commit_active_editor()
@@ -680,7 +716,7 @@ class MainWindow(QMainWindow):
         self.status.addPermanentWidget(self.broll_cancel_btn)
 
         self.status.showMessage("Ready. Drop a 1080p video or click Open Video.")
-        self.toast = Toast(self, above=self.status)
+        self.toast = Toast(self, above=self.status, still=self.player.is_playing)
         if self.caption_panel.preset_manager.unreadable:
             self.toast.say_error(
                 "Your saved styles could not be read. The file is kept: when you save"
@@ -2330,6 +2366,10 @@ class MainWindow(QMainWindow):
         self._sync_play_range()
         if self.project.video:
             self.project.video.duration_sec = max(0, duration_ms) / 1000.0
+        history = self._histories.get(self._history_key())
+        if duration_ms > 0 and history and not self._history_loading:
+            self.project.ensure_position()
+            history.settle(self._snapshot())
 
     def _save_trim_points_to_project(self) -> None:
         self.project.trim_start_ms = self.timeline.trim_start_ms
@@ -2755,7 +2795,8 @@ class MainWindow(QMainWindow):
 
         # Trigger initial position sync
         self._on_position_changed(0)
-        self.trigger_extract_thumbnail()
+        if not self.project.segments or self.project.thumbnail.get("timeMs") is None:
+            self.trigger_extract_thumbnail(mark_changed=False)
 
     def trigger_extract_thumbnail(
         self, time_ms: int | None = None, mark_changed: bool | None = None

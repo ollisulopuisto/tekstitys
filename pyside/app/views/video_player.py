@@ -274,6 +274,11 @@ class VideoPlayerWidget(QWidget):
         except ValueError:
             self.set_playback_rate(1.0)
 
+    def is_playing(self) -> bool:
+        return (
+            self.media_player.playbackState() == QMediaPlayer.PlaybackState.PlayingState
+        )
+
     def _increase_playback_speed(self) -> None:
         """Increase playback speed to next preset step."""
         presets = [0.75, 1.0, 1.25, 1.5, 1.75, 2.0]

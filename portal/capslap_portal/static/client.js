@@ -228,7 +228,7 @@ function notesList(episode) {
                 onclick: () => {
                   const player = players.get(f.videoId)
                   player.currentTime = (f.atMs || 0) / 1000
-                  player.scrollIntoView({ block: 'center', behavior: 'smooth' })
+                  player.scrollIntoView({ block: 'center' })
                   player.play()
                 },
               },
@@ -294,7 +294,7 @@ function feedbackForm(episode) {
       about.append(h('option', { value: String(videoId), 'data-at': '1' }, t('atTime', label, formatTime(ms))))
       about.value = String(videoId)
       text.focus()
-      text.scrollIntoView({ block: 'center', behavior: 'smooth' })
+      text.scrollIntoView({ block: 'center' })
     },
   }
 }

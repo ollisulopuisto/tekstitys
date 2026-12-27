@@ -6,9 +6,10 @@ from __future__ import annotations
 from typing import Callable
 
 from PySide6.QtCore import QEvent, QSize, Qt, QTimer
-from PySide6.QtGui import QAccessible, QAccessibleEvent, QGuiApplication
+from PySide6.QtGui import QAccessible, QAccessibleEvent, QGuiApplication, QPainter
 from PySide6.QtWidgets import (
     QFrame,
+    QGraphicsDropShadowEffect,
     QHBoxLayout,
     QLabel,
     QPushButton,
@@ -16,7 +17,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from app import labels, theme
+from app import labels, motion, theme
 from app.views.tile_buttons import SECONDARY_QSS, set_icon
 
 WIDTH = 480
@@ -36,13 +37,34 @@ QToolButton:hover { background-color: $surface_hover; }
 """
 
 
+class _FadingShadow(QGraphicsDropShadowEffect):
+    """A widget can have one effect, and the toast needs its shadow as it fades."""
+
+    opacity = 1.0
+
+    def draw(self, painter: QPainter) -> None:
+        painter.setOpacity(self.opacity)
+        super().draw(painter)
+
+
 class Toast(QFrame):
     """One message at a time. Errors wait in line until each is closed; any other
     message shows over them at once, and the error comes back after it."""
 
-    def __init__(self, host: QWidget, above: QWidget | None = None) -> None:
-        """`above`: a widget at the host's foot (the status bar) to stay clear of."""
+    def __init__(
+        self,
+        host: QWidget,
+        above: QWidget | None = None,
+        still: Callable[[], bool] = lambda: False,
+    ) -> None:
+        """`above`: a widget at the host's foot (the status bar) to stay clear of.
+        `still`: whether nothing may move now (the video plays)."""
         super().__init__(host)
+        self._still = still
+        self._motion = None
+        self._leaving = False
+        self._shadow = _FadingShadow(self)
+        self.setGraphicsEffect(self._shadow)
         self._above = above
         self._error = False
         self._unread: list[tuple[str, tuple | None]] = []  # errors, oldest first
@@ -87,6 +109,13 @@ class Toast(QFrame):
     def text(self) -> str:
         return self.label.text()
 
+    def opacity(self) -> float:
+        return self._shadow.opacity
+
+    def _set_opacity(self, opacity: float) -> None:
+        self._shadow.opacity = opacity
+        self._shadow.update()
+
     def is_error(self) -> bool:
         return self._error
 
@@ -114,13 +143,44 @@ class Toast(QFrame):
     def _close(self) -> None:
         """Done with the message on show; the oldest unread error is next."""
         self.timer.stop()
+        if self._leaving:
+            return
         if self._error and self._unread:
             self._unread.pop(0)
         self._error = False
         if self._unread:
             self._show(*self._unread[0], error=True)
         else:
-            self.hide()
+            self._leave()
+
+    def _leave(self) -> None:
+        """Ease out. What is on its way out can no longer be clicked."""
+        self._leaving = True
+        self._action = None
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        motion.end(self._motion)
+        self._motion = motion.play(
+            self,
+            "base",
+            "exit",
+            lambda gone: self._set_opacity(1 - gone),
+            self.hide,
+            still=self._still(),
+        )
+
+    def _arrive(self) -> None:
+        """Ease in; a message in place of another is there at once."""
+        there = self.isVisible()
+        motion.end(self._motion)
+        self._motion = None
+        self._leaving = False
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, False)
+        self._set_opacity(1 if there else 0)
+        self.show()
+        if not there:
+            self._motion = motion.play(
+                self, "base", "standard", self._set_opacity, still=self._still()
+            )
 
     def _show(self, text: str, action, *, error: bool) -> None:
         self.timer.stop()
@@ -141,7 +201,7 @@ class Toast(QFrame):
             self.action_button.setText(labels.label(action[0]))
         self.setAccessibleName(text)
         theme.raise_up(self)
-        self.show()
+        self._arrive()
         self.raise_()
         self._place()
         QAccessible.updateAccessibility(QAccessibleEvent(self, QAccessible.Event.Alert))

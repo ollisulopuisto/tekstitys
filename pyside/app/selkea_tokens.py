@@ -72,3 +72,18 @@ RADIUS = {
     "md": 6,
     "lg": 10,
 }
+
+# Milliseconds.
+DURATION = {
+    "fast": 90,
+    "base": 140,
+    "layout": 120,
+    "slow": 240,
+    "flash": 600,
+}
+
+# The two control points of each cubic Bézier curve.
+EASING = {
+    "standard": (0.2, 0, 0, 1),
+    "exit": (0.4, 0, 1, 1),
+}

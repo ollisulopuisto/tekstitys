@@ -144,6 +144,102 @@ def test_window_project_edit_undo_redo(qtbot, monkeypatch):
     window.close()
 
 
+def test_going_through_the_history_is_never_an_edit_itself(qtbot):
+    """Undo to the start and redo to the end: every step is there both ways, and
+    looking at one adds none."""
+    from dataclasses import replace
+    from app.views.caption_panel import COL_TEXT
+
+    window = _window(qtbot)
+    window.set_caption_segments([CaptionSegment(0, 1000, "A")])
+    window.caption_panel.cue_table.item(0, COL_TEXT).setText("B")
+    window._on_style_changed(replace(window.project.style, anchor_pct=20.0))
+    window.timeline.set_duration(10000)
+    window.timeline.set_trim_range(1000, 7000)
+    window._on_trim_changed()
+    history = window._histories[""]
+    end, count = history.current, len(history.nodes)
+    assert count > 4
+    for _ in range(count):
+        window._undo_project()
+        assert len(history.nodes) == count
+    assert history.current == 0
+    for _ in range(count):
+        window._redo_project()
+    assert history.current == end and len(history.nodes) == count
+    window.project.is_dirty = False
+
+
+def test_opening_a_video_is_not_an_edit(qtbot, sample_video, tmp_path):
+    """What the app finds out about a video after it is open (its length, its first
+    frame) is no step to undo, and undoing everything leaves the whole video."""
+    import base64
+    import shutil
+    from concurrent.futures import Future
+    from PySide6.QtCore import QBuffer, QIODevice
+    from PySide6.QtGui import QImage
+
+    window = _window(qtbot)
+    image = QImage(16, 9, QImage.Format.Format_RGB32)
+    image.fill(0)
+    buffer = QBuffer()
+    buffer.open(QIODevice.OpenModeFlag.WriteOnly)
+    image.save(buffer, "PNG")
+    png = base64.b64encode(bytes(buffer.data())).decode()
+
+    def call(method, *_args):
+        result = Future()
+        frame = {"imageData": f"data:image/png;base64,{png}"}
+        result.set_result(frame if method == "extractFrame" else {})
+        return result
+
+    window.core.call = call
+    video = tmp_path / "video.mp4"
+    shutil.copy(sample_video, video)
+    window.load_video(str(video))
+    # Before the length is known, as someone quick would.
+    window.set_caption_segments([CaptionSegment(0, 1000, "A")])
+    qtbot.waitUntil(lambda: window.timeline.duration_ms > 0, timeout=10000)
+    qtbot.wait(200)
+    history = window._histories[window._history_key()]
+    assert len(history.nodes) == 2
+    for _ in range(3):
+        window._undo_project()
+    assert len(history.nodes) == 2
+    assert window.project.segments == []
+    assert window.timeline.trim_start_ms == 0
+    assert window.timeline.trim_end_ms == window.timeline.duration_ms
+    window._redo_project()
+    assert window.project.segments[0].text == "A"
+    window.project.is_dirty = False
+
+
+def test_opening_a_video_leaves_its_saved_project_as_it_was(
+    qtbot, sample_video, tmp_path
+):
+    import shutil
+
+    video = tmp_path / "video.mp4"
+    shutil.copy(sample_video, video)
+    window = _window(qtbot)
+    asked = []
+    call = window.core.call
+    window.core.call = lambda *a: (
+        asked.append(a[1]["timeMs"]) if a[0] == "extractFrame" else None,
+        call(*a),
+    )[1]
+    saved = ProjectState(
+        segments=[CaptionSegment(0, 1000, "A")],
+        thumbnail={"timeMs": 1500, "title": "Hi"},
+    )
+    assert saved.save_sidecar(tmp_path / "video.mp4.capslap.json")
+    window.load_video(str(video))
+    qtbot.waitUntil(lambda: window.timeline.duration_ms > 0, timeout=10000)
+    assert window.project.segments
+    assert asked == [1500]  # its own frame, not the one at the start as well
+    assert not window.project.is_dirty
+
+
 def test_qt_window_branches_style_trim_and_close_cancel(qtbot, monkeypatch):
     from dataclasses import replace
     from PySide6.QtGui import QCloseEvent
@@ -224,7 +320,7 @@ def test_source_load_resets_metadata_but_keeps_separate_session_trees(
     window.caption_panel.cue_table.item(0, COL_TEXT).setText("A edited")
     a_history = window._histories[str(a)]
     monkeypatch.setattr(window.player, "load_video", lambda *_: None)
-    monkeypatch.setattr(window, "trigger_extract_thumbnail", lambda *_: None)
+    monkeypatch.setattr(window, "trigger_extract_thumbnail", lambda *_, **__: None)
     monkeypatch.setattr(window._frame_rate_probe, "start", lambda *_: None)
     window.load_video(str(b))
     assert window.project.video_path == str(b)

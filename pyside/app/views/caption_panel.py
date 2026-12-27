@@ -49,6 +49,7 @@ from app.services.preset_manager import PresetManager
 from app.services.proofreading import Cue
 from app.services.proofreading_worker import Proofreader
 from app.shortcuts import bind_button, tooltip
+from app.views.row_flash import RowFlash
 from app.views.tile_buttons import SMALL_QSS, set_icon, tile
 from app.views.video_canvas import SAFE_PLATFORMS
 from app.views.wrapped_text import WrappedText
@@ -431,6 +432,7 @@ class CaptionPanelWidget(QWidget):
             }
         """,
         )
+        self.row_flash = RowFlash(self.cue_table)
         self.cue_table.itemSelectionChanged.connect(self._on_table_selection_changed)
         self.cue_table.itemChanged.connect(self._on_table_item_changed)
         self.cue_table.setItemDelegateForColumn(COL_TEXT, SpellCheckDelegate(self))
@@ -1210,6 +1212,7 @@ class CaptionPanelWidget(QWidget):
         rows whose text did change are measured again.
         """
         self._block_signals = True
+        self.row_flash.stop()
         self.segments = list(segments)
         self._row_of = {id(seg): row for row, seg in enumerate(self.segments)}
         self._invalidate_spell_cache()

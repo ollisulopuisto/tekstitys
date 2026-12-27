@@ -28,6 +28,13 @@
   box-sizing: border-box;
 }
 
+/* A jump to a video or a form glides there, unless the person wants less motion. */
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+}
+
 body {
   margin: 0;
   background: var(--bg);

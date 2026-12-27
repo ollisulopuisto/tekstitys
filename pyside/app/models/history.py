@@ -44,6 +44,13 @@ class History:
         self.nodes[parent].children.append(self.current)
         self.nodes[parent].preferred = self.current
 
+    def settle(self, value: dict[str, Any]) -> None:
+        """Make `value` the present step: the app has found out more about what was
+        opened, and the person has done nothing that could be undone."""
+        node = self.nodes[self.current]
+        if not node.children:
+            node.value = self._kept(value, node.value)
+
     def select(self, index: int) -> dict[str, Any]:
         if not 0 <= index < len(self.nodes):
             raise ValueError("unknown history node")

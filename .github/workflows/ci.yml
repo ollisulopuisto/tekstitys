@@ -54,7 +54,7 @@ jobs:
               - '.github/workflows/**'
             review:
               - 'review/**'
-              - 'portal/capslap_portal/static/*.js'
+              - 'portal/capslap_portal/static/**'
               - '.github/workflows/**'
             portal:
               - 'portal/**'

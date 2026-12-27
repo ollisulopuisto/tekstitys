@@ -575,7 +575,7 @@ function highlightActive() {
   li.classList.add('active')
   // Follow playback, but don't yank the list while someone is typing in it.
   if (!video.paused && !list.contains(document.activeElement)) {
-    li.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+    li.scrollIntoView({ block: 'nearest' })
   }
 }
 
