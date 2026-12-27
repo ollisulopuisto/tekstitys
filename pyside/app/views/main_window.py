@@ -45,6 +45,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from app.models.changes import changed_rows, describe
 from app.models.history import History
 from app.models.captions import CaptionsFile, UnreadableCaptions
 from app.core_client import CoreClient
@@ -323,14 +324,31 @@ class MainWindow(QMainWindow):
             self._history_restoring = False
 
     def _undo_project(self) -> None:
-        self.caption_panel.commit_active_editor()
-        self._record_history()
-        self._restore_history(self._histories[self._history_key()].undo())
+        self._step_in_history(back=True)
 
     def _redo_project(self) -> None:
+        self._step_in_history(back=False)
+
+    def _step_in_history(self, *, back: bool) -> None:
+        """Undo or redo, say what that did, and show it on the captions."""
         self.caption_panel.commit_active_editor()
         self._record_history()
-        self._restore_history(self._histories[self._history_key()].redo())
+        history = self._histories[self._history_key()]
+        left = history.nodes[history.current].value
+        shown = history.undo() if back else history.redo()
+        if shown is None:
+            return
+        self._restore_history(shown)
+        if back:
+            text = f"Undid: {describe(shown, left)}"
+            way_back = ("Redo", self._redo_project)
+        else:
+            text = f"Redid: {describe(left, shown)}"
+            way_back = ("Undo", self._undo_project)
+        self.toast.say(text, action=way_back)
+        self.caption_panel.row_flash.flash(
+            changed_rows(shown, left), still=self.player.is_playing()
+        )
 
     def _show_history_branches(self) -> None:
         self.caption_panel.commit_active_editor()
@@ -680,7 +698,7 @@ class MainWindow(QMainWindow):
         self.status.addPermanentWidget(self.broll_cancel_btn)
 
         self.status.showMessage("Ready. Drop a 1080p video or click Open Video.")
-        self.toast = Toast(self, above=self.status)
+        self.toast = Toast(self, above=self.status, still=self.player.is_playing)
         if self.caption_panel.preset_manager.unreadable:
             self.toast.say_error(
                 "Your saved styles could not be read. The file is kept: when you save"

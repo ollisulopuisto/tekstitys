@@ -9,7 +9,7 @@ from PySide6.QtWidgets import QWidget
 
 from app import motion
 from app.models.captions import CaptionSegment
-from app.views.caption_panel import COL_TEXT, CaptionPanel
+from app.views.caption_panel import COL_TEXT, CaptionPanelWidget
 from app.views.main_window import MainWindow
 from app.views.toast import Toast
 
@@ -165,7 +165,7 @@ def test_with_reduced_motion_the_rows_have_a_still_outline(window):
 
 
 def test_the_flash_is_drawn_on_its_row_and_nowhere_else(qtbot):
-    panel = CaptionPanel()
+    panel = CaptionPanelWidget()
     qtbot.addWidget(panel)
     panel.resize(500, 900)
     panel.show()

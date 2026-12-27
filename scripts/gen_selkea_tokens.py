@@ -51,6 +51,19 @@ def generate(source: Path = SOURCE) -> str:
         short = token["name"].removeprefix("radius-")
         if short != "pill":
             lines.append(f'    "{short}": {int(token["value"].removesuffix("px"))},')
+    lines += ["}", "", "# Milliseconds.", "DURATION = {"]
+    for token in data["duration"]["tokens"]:
+        short = token["name"].removeprefix("dur-")
+        lines.append(f'    "{short}": {int(token["value"].removesuffix("ms"))},')
+    lines += [
+        "}",
+        "",
+        "# The two control points of each cubic Bézier curve.",
+        "EASING = {",
+    ]
+    for token in data["easing"]["tokens"]:
+        points = token["value"].removeprefix("cubic-bezier(").removesuffix(")")
+        lines.append(f'    "{token["name"].removeprefix("ease-")}": ({points}),')
     lines.append("}")
     return "\n".join(lines) + "\n"
 
