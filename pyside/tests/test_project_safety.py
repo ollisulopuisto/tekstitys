@@ -144,6 +144,32 @@ def test_window_project_edit_undo_redo(qtbot, monkeypatch):
     window.close()
 
 
+def test_going_through_the_history_is_never_an_edit_itself(qtbot):
+    """Undo to the start and redo to the end: every step is there both ways, and
+    looking at one adds none."""
+    from dataclasses import replace
+    from app.views.caption_panel import COL_TEXT
+
+    window = _window(qtbot)
+    window.set_caption_segments([CaptionSegment(0, 1000, "A")])
+    window.caption_panel.cue_table.item(0, COL_TEXT).setText("B")
+    window._on_style_changed(replace(window.project.style, anchor_pct=20.0))
+    window.timeline.set_duration(10000)
+    window.timeline.set_trim_range(1000, 7000)
+    window._on_trim_changed()
+    history = window._histories[""]
+    end, count = history.current, len(history.nodes)
+    assert count > 4
+    for _ in range(count):
+        window._undo_project()
+        assert len(history.nodes) == count
+    assert history.current == 0
+    for _ in range(count):
+        window._redo_project()
+    assert history.current == end and len(history.nodes) == count
+    window.project.is_dirty = False
+
+
 def test_qt_window_branches_style_trim_and_close_cancel(qtbot, monkeypatch):
     from dataclasses import replace
     from PySide6.QtGui import QCloseEvent
