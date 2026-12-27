@@ -24,9 +24,8 @@ block_cipher = None
 repo_root = Path(SPECPATH).resolve().parent
 pyside_dir = repo_root / "pyside"
 rust_dir = repo_root / "rust"
-bundle_version = runpy.run_path(str(repo_root / "scripts" / "bundle_version.py"))[
-    "bundle_version"
-](repo_root)
+versions = runpy.run_path(str(repo_root / "scripts" / "bundle_version.py"))
+bundle_version = versions["bundle_version"](repo_root)
 
 import json
 import os
@@ -237,7 +236,7 @@ if sys.platform == "darwin":
             # update window and the system panels only in one of these.
             "CFBundleDevelopmentRegion": "en",
             "CFBundleLocalizations": ["en"],
-            "CFBundleShortVersionString": bundle_version,
+            "CFBundleShortVersionString": versions["display_version"](bundle_version),
             "CFBundleVersion": bundle_version,
             # This is a foreground GUI app. PyInstaller's generated default
             # marks it background-only, which removes it from Cmd-Tab and

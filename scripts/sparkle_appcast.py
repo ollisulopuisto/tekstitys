@@ -28,7 +28,9 @@ ROOT = Path(__file__).resolve().parents[1]
 # The app's own changelog reader (plain Python, no Qt), so the update window and
 # the app's What's New can never show different notes.
 sys.path.insert(0, str(ROOT / "pyside"))
-from app.services import whatsnew
+sys.path.insert(0, str(ROOT / "scripts"))
+from app.services import updates, whatsnew
+from bundle_version import bundle_version, display_version, is_test
 
 DMG_NAME = "Tekstitys-macos-arm64.dmg"
 SPARKLE_NS = "http://www.andymatuschak.org/xml-namespaces/sparkle"
@@ -73,10 +75,18 @@ def build_appcast(
     notes: list[str],
     pub_date: str,
     min_system: str,
+    name: str = "",
 ) -> str:
+    """`name` is what the update window calls the version, if not by its number. A
+    test version is marked, so an app that has not asked for them passes it over."""
     if not signature:
         raise ValueError("An appcast item without a signature would be rejected")
-    url = f"https://github.com/{repo}/releases/download/v{version}/{DMG_NAME}"
+    name = name or version
+    tag, mark = f"v{version}", ""
+    if is_test(version):
+        tag = f"test-{version}"
+        mark = f"\n      <sparkle:channel>{updates.TEST_CHANNEL}</sparkle:channel>"
+    url = f"https://github.com/{repo}/releases/download/{tag}/{DMG_NAME}"
     body = "".join(f"<li>{whatsnew.note_html(n)}</li>" for n in notes)
     # CDATA cannot contain "]]>"; the notes are already HTML-escaped, so it never
     # appears raw, but split it defensively if escaping ever changes.
@@ -86,10 +96,10 @@ def build_appcast(
   <channel>
     <title>Tekstitys</title>
     <item>
-      <title>Version {html.escape(version)}</title>
+      <title>Version {html.escape(name)}</title>{mark}
       <pubDate>{pub_date}</pubDate>
       <sparkle:version>{html.escape(version)}</sparkle:version>
-      <sparkle:shortVersionString>{html.escape(version)}</sparkle:shortVersionString>
+      <sparkle:shortVersionString>{html.escape(name)}</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>{html.escape(min_system)}</sparkle:minimumSystemVersion>
       <description><![CDATA[{description}]]></description>
       <enclosure url="{html.escape(url)}" length="{length}" type="application/x-apple-diskimage" sparkle:edSignature="{html.escape(signature)}"/>
@@ -105,9 +115,6 @@ def main(argv: list[str]) -> int:
     if not key:
         print("::warning::No SPARKLE_ED_PRIVATE_KEY secret: no appcast, no updates.")
         return 0
-    sys.path.insert(0, str(ROOT / "scripts"))
-    from bundle_version import bundle_version
-
     version = bundle_version(ROOT)
     # The key lives in a private temp file only while sign_update runs.
     fd, key_file = tempfile.mkstemp()
@@ -129,6 +136,7 @@ def main(argv: list[str]) -> int:
     out.write_text(
         build_appcast(
             version=version,
+            name=display_version(version),
             repo=os.environ.get("GITHUB_REPOSITORY", "ollisulopuisto/tekstitys"),
             length=length,
             signature=signature,

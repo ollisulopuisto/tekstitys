@@ -19,6 +19,28 @@ from typing import Any, Callable
 
 logger = logging.getLogger("tekstitys.updates")
 
+# The mark on a test version in the feed (scripts/sparkle_appcast.py). Sparkle passes
+# over a marked version unless the app names its mark.
+TEST_CHANNEL = "test"
+TEST_KEY = "updates/testVersions"
+
+
+def test_versions() -> bool:
+    """Whether the person wants test versions too. Anything unclear is a no."""
+    from PySide6.QtCore import QSettings
+
+    return str(QSettings().value(TEST_KEY, "")).lower() == "true"
+
+
+def set_test_versions(on: bool) -> None:
+    from PySide6.QtCore import QSettings
+
+    QSettings().setValue(TEST_KEY, bool(on))
+
+
+def _allowed_channels() -> list[str]:
+    return [TEST_CHANNEL] if test_versions() else []
+
 
 def configured(info: dict) -> bool:
     """Both Sparkle keys present: one without the other cannot verify an update."""
@@ -39,14 +61,38 @@ def _load_sparkle(framework: Path) -> Any:
     return objc.lookUpClass("SPUStandardUpdaterController")
 
 
+_delegate_class: Any = None
+
+
+def _channel_delegate(channels: Callable[[], list[str]]) -> Any:
+    """The object Sparkle asks, at every check, which marked versions to offer."""
+    global _delegate_class
+    import objc
+
+    if _delegate_class is None:  # an Objective-C class can be made only once
+        NSSet = objc.lookUpClass("NSSet")
+
+        class TekstitysUpdaterDelegate(objc.lookUpClass("NSObject")):
+            def allowedChannelsForUpdater_(self, _updater):
+                return NSSet.setWithArray_(self.channels())
+
+        _delegate_class = TekstitysUpdaterDelegate
+    delegate = _delegate_class.alloc().init()
+    delegate.channels = channels
+    return delegate
+
+
 class Updater:
     def __init__(
         self,
         bundle: Path | None = None,
         loader: Callable[[Path], Any] = _load_sparkle,
+        delegate: Callable[[Callable[[], list[str]]], Any] = _channel_delegate,
     ) -> None:
         self._framework: Path | None = None
         self._loader = loader
+        self._make_delegate = delegate
+        self._delegate: Any = None  # Sparkle does not keep it alive
         self._controller: Any = None
         if bundle is None:
             return
@@ -67,9 +113,13 @@ class Updater:
             return
         try:
             cls = self._loader(self._framework)
+            try:
+                self._delegate = self._make_delegate(_allowed_channels)
+            except Exception:
+                logger.exception("Test versions are off; releases are still offered")
             self._controller = (
                 cls.alloc().initWithStartingUpdater_updaterDelegate_userDriverDelegate_(
-                    True, None, None
+                    True, self._delegate, None
                 )
             )
         except Exception:
@@ -97,7 +147,9 @@ class Updater:
 
 
 def smoke(
-    bundle: Path | None = None, loader: Callable[[Path], Any] = _load_sparkle
+    bundle: Path | None = None,
+    loader: Callable[[Path], Any] = _load_sparkle,
+    delegate: Callable[[Callable[[], list[str]]], Any] = _channel_delegate,
 ) -> str:
     """Release check (`Tekstitys --updates-smoke`): Sparkle is in the app and loads
     with the app's signature. A framework the build dropped, or one macOS refuses
@@ -112,6 +164,13 @@ def smoke(
         loader(framework)
     except Exception as error:
         raise RuntimeError(f"Sparkle does not load: {error}") from error
+    for channels in ([], [TEST_CHANNEL]):
+        # Through the Objective-C runtime, which is how Sparkle asks.
+        answer = delegate(lambda: channels).performSelector_withObject_(
+            "allowedChannelsForUpdater:", None
+        )
+        if sorted(map(str, answer)) != channels:
+            raise RuntimeError(f"The choice of test versions is not heard: {answer}")
     info = plistlib.loads((bundle / "Contents/Info.plist").read_bytes())
     if configured(info):
         return "Sparkle loads; update keys in Info.plist"

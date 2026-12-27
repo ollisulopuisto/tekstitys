@@ -165,6 +165,8 @@ class FeedTests(unittest.TestCase):
 
 
 class WorkflowTests(unittest.TestCase):
+    FEED_UPLOAD = 'gh release upload "$LATEST" feed/appcast.xml'
+
     def setUp(self):
         text = (ROOT / ".github/workflows/release.yml").read_text()
         self.build, self.publish = text.split("\n  test-version:\n")
@@ -184,12 +186,18 @@ class WorkflowTests(unittest.TestCase):
     def test_the_download_is_there_before_the_feed_names_it(self):
         self.assertLess(
             self.publish.index("gh release create"),
+            self.publish.index(self.FEED_UPLOAD),
+        )
+
+    def test_a_version_that_can_not_be_offered_is_not_published(self):
+        self.assertLess(
             self.publish.index("early_version.py feed"),
+            self.publish.index("gh release create"),
         )
 
     def test_the_published_feed_is_read_back(self):
-        upload = self.publish.index("--clobber")
-        self.assertIn("releases/latest/download/appcast.xml", self.publish[upload:])
+        upload = self.publish.index(self.FEED_UPLOAD)
+        self.assertIn("latest/download/appcast.xml", self.publish[upload:])
 
     def test_the_version_is_set_before_the_app_is_built(self):
         self.assertLess(

@@ -31,13 +31,20 @@ class SupplyChainTests(unittest.TestCase):
                     ):
                         self.assertIn("==", tool)
 
-    def test_only_the_job_that_publishes_may_write_to_the_repository(self):
+    def test_only_the_jobs_that_publish_may_write_to_the_repository(self):
+        """They run nothing that is downloaded, and hold no secret."""
         text = (ROOT / ".github/workflows/release.yml").read_text()
-        head, publish = text.split("\n  release:\n")
+        head, *publishers = re.split(r"\n  (?:test-version|release):\n", text)
         self.assertIn("\npermissions:\n  contents: read\n", head)
         self.assertNotIn("contents: write", head)
-        self.assertIn("    permissions:\n      contents: write\n", publish)
-        self.assertNotIn("uv ", publish)
+        self.assertEqual(len(publishers), 2)
+        for publish in publishers:
+            self.assertIn("    permissions:\n      contents: write\n", publish)
+            for word in ("uv ", "pip", "npm", "brew", "id-token"):
+                self.assertNotIn(word, publish)
+            self.assertLessEqual(
+                set(re.findall(r"secrets\.(\w+)", publish)), {"GITHUB_TOKEN"}
+            )
 
     def test_every_whisper_model_has_a_checksum_and_a_fixed_revision(self):
         source = (ROOT / "rust/src/whisper.rs").read_text()

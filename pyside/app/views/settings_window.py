@@ -90,6 +90,7 @@ def _text(key: str, default: str = "") -> str:
 
 class SettingsWindow(QWidget):
     engine_changed = Signal(str)
+    test_versions_chosen = Signal(bool)
     _answered = Signal(object)  # a callable, to run in the window's own thread
 
     def __init__(self, core: Any = None, updater: Any = None, parent=None) -> None:
@@ -285,7 +286,24 @@ class SettingsWindow(QWidget):
         self.auto_update = QCheckBox("Check for updates automatically")
         self.auto_update.clicked.connect(self._set_updates)
         self.update_help = self._help()
-        self._row(rows, "Updates", self.auto_update, self.update_help)
+        self.test_versions = QCheckBox("Offer test versions too")
+        self.test_versions.clicked.connect(self._set_test_versions)
+        self.test_help = self._help(
+            "Try new things before they are released. If you turn this off, a test "
+            "version you have stays until the next release replaces it."
+        )
+        self._row(
+            rows,
+            "Updates",
+            self.auto_update,
+            self.update_help,
+            self.test_versions,
+            self.test_help,
+        )
+
+    def _set_test_versions(self, on: bool) -> None:
+        updates.set_test_versions(on)
+        self.test_versions_chosen.emit(on)
 
     def _set_updates(self, on: bool) -> None:
         self.updater.set_automatic(on)
@@ -294,6 +312,8 @@ class SettingsWindow(QWidget):
         on = self.updater.automatic()
         self.auto_update.setEnabled(on is not None)
         self.auto_update.setChecked(bool(on))
+        self.test_versions.setEnabled(on is not None)
+        self.test_versions.setChecked(updates.test_versions())
         self._say(
             self.update_help,
             "This copy cannot update itself. Get new versions from the releases page."

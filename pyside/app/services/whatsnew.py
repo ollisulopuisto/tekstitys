@@ -13,8 +13,9 @@ from pathlib import Path
 
 # Keep-a-Changelog calver, same shape bundle_version.py validates:
 #   ## [v26.10.31.1] - 2026-10-31
+# A test version's build adds its own number: v26.10.31.1.57.
 _HEADING = re.compile(
-    r"^## \[(v\d{2}\.\d{2}\.\d{2}\.\d+)\](?: - (\d{4}-\d{2}-\d{2}))?\s*$"
+    r"^## \[(v\d{2}\.\d{2}\.\d{2}\.\d+(?:\.\d+)?)\](?: - (\d{4}-\d{2}-\d{2}))?\s*$"
 )
 
 # A markdown heading: hashes, then a space or the end of the line (`#42` is text).
@@ -123,6 +124,14 @@ def packaged_version(app_dir: str | None = None) -> str | None:
     except (OSError, ValueError):
         return None
     return version if isinstance(version, str) and version else None
+
+
+def shown_name(version: str) -> str:
+    """A version as people see it. Only the test version that runs now can be in the
+    changelog, and its name is in the bundle ("26.12.26.1 test bc6fd10")."""
+    if version.count(".") == 4 and (packaged := packaged_version()):
+        return f"v{packaged}"
+    return version
 
 
 def _version_key(version: str) -> tuple[int, ...]:
