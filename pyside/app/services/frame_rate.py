@@ -3,6 +3,7 @@
 import math
 import os
 import shutil
+import weakref
 from fractions import Fraction
 
 import shiboken6
@@ -58,6 +59,10 @@ class FrameRateProbe(QObject):
         self._process, self._timer = process, timer
 
         finished = False
+        # The callbacks live as long as the process. Were they to hold the probe,
+        # they could be the last to: deleting the process would then delete the
+        # probe, and that its child, the process, again.
+        owner = weakref.ref(self)
 
         def finish(code, status):
             nonlocal finished
@@ -65,8 +70,9 @@ class FrameRateProbe(QObject):
             if finished or not shiboken6.isValid(process):
                 return
             finished = True
-            if self._process is process:
-                self._process = self._timer = None
+            probe = owner()
+            if probe is not None and probe._process is process:
+                probe._process = probe._timer = None
                 timer.stop()
                 if code == 0 and status == QProcess.ExitStatus.NormalExit:
                     rate = parse_frame_rate(
@@ -75,7 +81,7 @@ class FrameRateProbe(QObject):
                         )
                     )
                     if rate is not None:
-                        self.ready.emit(rate)
+                        probe.ready.emit(rate)
             timer.deleteLater()
             process.deleteLater()
 
@@ -85,11 +91,14 @@ class FrameRateProbe(QObject):
             if process.state() == QProcess.ProcessState.NotRunning:
                 finish(-1, QProcess.ExitStatus.CrashExit)
 
+        def give_up():
+            probe = owner()
+            if probe is not None and probe._process is process:
+                probe.cancel()
+
         process.finished.connect(finish)
         process.errorOccurred.connect(error)
-        timer.timeout.connect(
-            lambda: self.cancel() if self._process is process else None
-        )
+        timer.timeout.connect(give_up)
         executable, args = probe_command(path)
         process.start(executable, args)
         timer.start(5000)
