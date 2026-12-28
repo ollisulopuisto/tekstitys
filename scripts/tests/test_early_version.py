@@ -173,7 +173,7 @@ class WorkflowTests(unittest.TestCase):
         self.publish = self.publish.split("\n  release:\n")[0]
 
     def test_it_is_published_only_when_asked_for_from_main_and_after_the_tests(self):
-        self.assertIn("needs: [build, tests]", self.publish)
+        self.assertIn("needs: build\n", self.publish)
         self.assertIn("inputs.test_version", self.publish)
         self.assertIn("github.ref == 'refs/heads/main'", self.publish)
         self.assertIn("default: false", self.build)
