@@ -45,6 +45,11 @@ The build is published as a pre-release, tagged `test-26.12.26.1.57`. Then the j
 it, marked, to the `appcast.xml` of the latest release, which is the feed every app
 reads. The next release has a feed of its own, without it.
 
+Two things take a test version out of the feed or break it, and publishing a new test
+version mends both: running a release's workflow again writes that release's feed anew,
+without the test version; and deleting a test version's pre-release leaves the feed
+pointing at a download that is gone.
+
 Sparkle never installs an older version. A test version must therefore open and save
 the same files as the release: do not publish one that changes the captions file or the
 settings so that the release cannot read them.
