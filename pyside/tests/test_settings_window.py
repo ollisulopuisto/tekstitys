@@ -618,3 +618,17 @@ def test_stepping_a_search_from_a_pane_without_a_match_lands_on_a_match(make, qt
     window.open_pane("Accounts")
     qtbot.keyClick(window.search, Qt.Key.Key_Up)
     assert window.windowTitle().endswith("Transcription") and _marked(window)
+
+
+def test_stepping_a_search_from_a_pane_without_a_match_lands_on_the_ends(make, qtbot):
+    """Two panes match: Down from elsewhere opens the first, Up the last."""
+    window = make()
+    window.open_pane("General")
+    qtbot.keyClicks(window.search, "video")
+    assert window.windowTitle().endswith("Video")
+    window.open_pane("Transcription")
+    qtbot.keyClick(window.search, Qt.Key.Key_Down)
+    assert window.windowTitle().endswith("Video")
+    window.open_pane("Transcription")
+    qtbot.keyClick(window.search, Qt.Key.Key_Up)
+    assert window.windowTitle().endswith("Accounts")
