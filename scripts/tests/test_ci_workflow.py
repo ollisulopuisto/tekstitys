@@ -43,7 +43,7 @@ class MacTestsPlacementTests(unittest.TestCase):
         path = WORKFLOWS / "macos-tests.yml"
         self.assertTrue(path.is_file(), "macos-tests.yml missing")
         text = path.read_text()
-        for trigger in ("workflow_call:", "workflow_dispatch:", "schedule:"):
+        for trigger in ("workflow_dispatch:", "schedule:"):
             self.assertIn(trigger, text)
         self.assertNotIn("pull_request", text)
         self.assertNotRegex(text, r"(?m)^  push:")

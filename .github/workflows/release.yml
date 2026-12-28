@@ -21,12 +21,9 @@ permissions:
   contents: read
 
 jobs:
-  # Runs beside the build. The release job below needs both, so a tag whose
-  # commit fails these tests builds a DMG but publishes nothing; fix the
-  # failure, then move or recreate the tag.
-  tests:
-    uses: ./.github/workflows/macos-tests.yml
-
+  # Builds and tests on one Mac. GitHub often has none to give, and a run that
+  # asks for two fails when either never comes. A tag whose commit fails the tests
+  # publishes nothing; fix the failure, then move or recreate the tag.
   build:
     runs-on: macos-15 # Apple Silicon runner; Whisper runtime targets macOS 15+
 
@@ -68,6 +65,7 @@ jobs:
         uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
           toolchain: stable
+          components: clippy
 
       - name: Cache cargo
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
@@ -168,6 +166,42 @@ jobs:
           CLI="pyside/dist/Tekstitys.app/Contents/Frameworks/rust/bin/whisper-cli-macos-arm64"
           LIBS="pyside/dist/Tekstitys.app/Contents/Frameworks/rust/bin/lib/libinternal"
           DYLD_LIBRARY_PATH="$LIBS" "$CLI" --help >/dev/null
+
+      # The same steps as macos-tests.yml. After the app is built, so that nothing
+      # they leave behind gets into it, and before the certificate is here.
+      - name: Rust lint
+        working-directory: rust
+        run: cargo clippy --all-targets -- -D warnings
+
+      - name: Rust test
+        working-directory: rust
+        run: cargo test --release
+
+      - name: Smoke-test the bundled Finnish proofreading
+        run: |
+          uv run --locked --group build pyinstaller --noconfirm --onedir \
+            --name proofreading-smoke --paths pyside \
+            --distpath /tmp/proofreading-dist --workpath /tmp/proofreading-build \
+            --specpath /tmp \
+            --add-binary "$PWD/scripts/voikko/bundle/native/macos/lib/*.dylib:voikko/lib" \
+            --add-data "$PWD/scripts/voikko/bundle/native/dict:voikko/voikko" \
+            scripts/proofreading_ci_smoke.py
+          /tmp/proofreading-dist/proofreading-smoke/proofreading-smoke
+
+      - name: Keep a secret in the real Keychain
+        timeout-minutes: 3 # a question from macOS would wait for ever
+        run: uv run --locked python scripts/keychain_ci_smoke.py
+
+      - name: pytest
+        # Backstop for the pytest step. The old hangs were modal message boxes
+        # (see CONTRIBUTING.md), now stubbed in tests/conftest.py; a blocked Qt
+        # event loop is something the per-test pytest-timeout (pyproject.toml)
+        # can't interrupt, so this stays as the guaranteed cut-off.
+        timeout-minutes: 15
+        run: uv run --locked python -m pytest
+        env:
+          QT_QPA_PLATFORM: offscreen
+          TEKSTITYS_RUN_EVERY_TEST: "1"
 
       - name: Import Developer ID certificate
         env:
@@ -316,7 +350,7 @@ jobs:
             pyside/dist/proofreading-corresponding-sources.tar.gz
 
   test-version:
-    needs: [build, tests]
+    needs: build
     if: inputs.test_version && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
@@ -388,7 +422,7 @@ jobs:
           echo "Test version $VERSION is offered"
 
   release:
-    needs: [build, tests]
+    needs: build
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     permissions:

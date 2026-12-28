@@ -3,13 +3,13 @@ name: macOS tests
 # The heavy macOS suites: Rust lint + tests, then the PySide pytest suite, on
 # one runner (one queue slot, ffmpeg installed once).
 # They do not run on pull requests or pushes to main (macOS runners queue for
-# many minutes). They run nightly, by hand, and as a gate in release.yml: a
-# release is published only when these pass.
+# many minutes). They run nightly and by hand. release.yml runs the same steps on
+# the Mac that builds the app, and publishes only when they pass: a step added
+# here goes there too (scripts/tests/test_ci_workflow.py).
 on:
   schedule:
     - cron: '23 2 * * *'
   workflow_dispatch:
-  workflow_call:
 
 permissions:
   contents: read
@@ -44,7 +44,8 @@ jobs:
         working-directory: rust
         run: cargo test --release
 
-      - name: Build Rust core (needed by pyside tests that spawn it)
+      - name: Build Rust core
+        # The pyside tests spawn it.
         working-directory: rust
         run: cargo build --release
 
@@ -56,10 +57,13 @@ jobs:
       - name: Install Python dependencies
         run: uv sync --locked
 
-      - name: Bundle and smoke-test native Finnish proofreading
+      - name: Bundle Finnish proofreading and corresponding sources
         run: |
           brew install libvoikko
           uv run python scripts/voikko/ci_collect_macos.py
+
+      - name: Smoke-test the bundled Finnish proofreading
+        run: |
           uv run --locked --group build pyinstaller --noconfirm --onedir \
             --name proofreading-smoke --paths pyside \
             --distpath /tmp/proofreading-dist --workpath /tmp/proofreading-build \
