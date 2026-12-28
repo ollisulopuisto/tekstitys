@@ -45,6 +45,7 @@ _ICONS = {
     "align": '<path d="M4 6h16M4 12h10M4 18h14"/>',
     "gear": '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/>',
     "chevron": '<path d="M6 9l6 6 6-6"/>',
+    "chevron_up": '<path d="M6 15l6-6 6 6"/>',
     "check": '<path d="M5 12.5l5 5L19 7"/>',
     "dot": '<circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="1.3"/>',
     "dots": '<circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/>',
@@ -135,6 +136,10 @@ def chevron_url() -> str:
     return _icon_file("chevron", theme.token("text_secondary"))
 
 
+def chevron_up_url() -> str:
+    return _icon_file("chevron_up", theme.token("text_secondary"))
+
+
 def check_url() -> str:
     """The tick of a checked box."""
     return _icon_file("check", theme.token("text_on_accent_fill"))
@@ -144,6 +149,22 @@ def dot_url() -> str:
     """The dot of a chosen radio button."""
     return _icon_file("dot", theme.token("text_on_accent_fill"))
 
+
+# The look of a check and a radio button (apply it with theme.style).
+CHECK_STYLE = """
+QCheckBox, QRadioButton { color: $text; font-size: 12px; }
+QCheckBox:disabled { color: $text_disabled; }
+QCheckBox::indicator, QRadioButton::indicator { width: 14px; height: 14px;
+    background-color: $surface_raised; border: 1px solid $border_strong; }
+QCheckBox::indicator { border-radius: $radius_xs; }
+QRadioButton::indicator { border-radius: $radius_handle; }
+QCheckBox::indicator:checked { background-color: $accent_fill; border-color: $accent_fill;
+    image: url($check_url); }
+QRadioButton::indicator:checked { background-color: $accent_fill; border-color: $accent_fill;
+    image: url($dot_url); }
+QCheckBox::indicator:disabled { background-color: $surface_panel; border-color: $border_subtle; }
+QCheckBox::indicator:focus, QRadioButton::indicator:focus { border-color: $focus_ring; }
+"""
 
 # A command always on screen is soft: a fill and no outline, so that it is not
 # taken for a caption block. The outline is there but unseen, to keep the size
@@ -275,5 +296,6 @@ dense_tile = partial(tile, dense=True)
 
 
 theme.dynamic["chevron_url"] = chevron_url
+theme.dynamic["chevron_up_url"] = chevron_up_url
 theme.dynamic["check_url"] = check_url
 theme.dynamic["dot_url"] = dot_url
