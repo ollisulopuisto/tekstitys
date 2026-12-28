@@ -7,14 +7,12 @@ and this project adheres to [Calendar Versioning](https://calver.org/) (`vYY.MM.
 
 ## [Unreleased]
 
+## [v26.12.28.1] - 2026-12-28
+
 ### Added
 - "Offer test versions too", in Help and in Settings under General. With it on, Check
   for Updates also finds versions that are not released yet. It is off unless you turn
   it on, and a test version stays until the next release replaces it.
-
-## [v26.12.27.1] - 2026-12-27
-
-### Added
 - Undo and redo say what they did, for example "Undid: split caption", with the way
   back in the message. The captions they changed light up for a moment, and the list
   goes to them.
