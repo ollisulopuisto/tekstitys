@@ -46,6 +46,9 @@ def _curve(name: str) -> QEasingCurve:
 def end(animation: QVariantAnimation | None) -> None:
     """Stop what `play` returned, where it is."""
     if animation is not None:
+        # Both callbacks go now, while the owner is in use: freed as the animation
+        # is deleted, they could take the owner along, and it its child again.
+        animation.valueChanged.disconnect()
         animation.finished.disconnect()
         animation.stop()
         animation.deleteLater()
