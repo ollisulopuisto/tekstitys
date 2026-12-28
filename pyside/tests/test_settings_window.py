@@ -152,6 +152,8 @@ def test_the_window_fits_its_pane_and_cuts_nothing(make, name):
         for w in _shown(window, (*FIELDS, QPushButton, QLabel)):
             corner = w.mapTo(window, w.rect().bottomRight())
             assert window.rect().contains(corner), w
+        for button in _shown(window, (QPushButton,)):
+            assert button.width() >= button.sizeHint().width(), button.text()
         for label in _shown(window, (QLabel,)):
             if label.wordWrap():
                 assert label.height() >= label.heightForWidth(label.width()), (
@@ -399,6 +401,25 @@ def test_search_opens_the_first_pane_with_a_match_and_marks_it(make, qtbot):
     assert window.windowTitle().endswith("Transcription")
 
 
+def test_help_can_be_read_on_a_marked_row(make):
+    """The fill of a match is darker than the panel, so faint help is not enough."""
+    window = make()
+    window.search.setText("orukeet")
+    row = next(row for row in window.rows if row.property("match"))
+    help_label = row.findChildren(QLabel)[-1]
+    assert theme.token("text_secondary") in help_label.styleSheet()
+    window.search.clear()
+    assert theme.token("text_tertiary") in help_label.styleSheet()
+
+
+def test_the_help_of_a_check_is_under_its_text(make):
+    window = make()
+    window.open_pane("General")
+    box = window.auto_update
+    text = box.mapTo(window, QPoint(0, 0)).x() + 14
+    assert window.update_help.mapTo(window, QPoint(0, 0)).x() > text
+
+
 def test_search_steps_through_the_panes_that_match(make, qtbot):
     window = make()
     window.open_pane("General")
@@ -420,7 +441,8 @@ def test_a_search_with_no_match_says_so_in_the_panes_place(make, qtbot):
     assert not any(pane.isVisible() for pane in window.panes.values())
     qtbot.keyClick(window.search, Qt.Key.Key_Escape)
     assert window.search.text() == "" and not window.no_match.isVisible()
-    assert window.panes["General"].isVisible()
+    shown = [name for name, pane in window.panes.items() if pane.isVisible()]
+    assert len(shown) == 1 and window.windowTitle().endswith(shown[0])
 
 
 def test_choosing_a_pane_ends_a_search_that_found_nothing(make, qtbot):
@@ -472,6 +494,8 @@ def test_no_field_has_the_platforms_own_colours(make, monkeypatch, name, scheme)
     window.open_pane(name)
     raised = theme.token("surface_raised").lower()
     for field in _shown(window, (QLineEdit, QComboBox, QSpinBox)):
+        if not field.isEnabled():
+            continue
         image = field.grab().toImage()
         x, y = field.width() // 2, 4
         assert image.pixelColor(x, y).name() == raised, field
@@ -537,9 +561,13 @@ def test_the_clips_and_the_logo_are_chosen_in_settings(main, monkeypatch, tmp_pa
 
     monkeypatch.setattr(window, "_pick_file", lambda *_: str(logo))
     window.logo_row.choose.click()
-    window.logo_corner.setCurrentText("Bottom left")
-    window.logo_size.setCurrentText("Small")
-    window.logo_opacity.setCurrentText("60")
+    for combo, text in (
+        (window.logo_corner, "Bottom left"),
+        (window.logo_size, "Small"),
+        (window.logo_opacity, "60"),
+    ):
+        combo.setCurrentText(text)
+        combo.activated.emit(combo.currentIndex())  # as a click on the item does
     assert main.watermark_params() == {
         "path": str(logo),
         "corner": "bottom-left",

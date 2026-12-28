@@ -137,6 +137,12 @@ def test_every_text_pair_passes_contrast_in_both_schemes():
         tokens = theme.build(scheme, None)
         for fore, back in pairs:
             assert theme.contrast(tokens[fore], tokens[back]) >= 4.5, (scheme, fore)
+        # The subtle fill follows the Mac's accent, so every accent is looked at.
+        for accent in (None, *MAC_ACCENTS.values()):
+            tokens = theme.build(scheme, accent)
+            for fore in ("text", "text_secondary", "danger_text"):
+                ratio = theme.contrast(tokens[fore], tokens["accent_subtle"])
+                assert ratio >= 4.5, (scheme, fore, accent)
 
 
 def test_selection_states_use_the_subtle_fill_not_a_solid_accent(qtbot):

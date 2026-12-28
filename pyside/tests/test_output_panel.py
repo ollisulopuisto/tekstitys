@@ -186,3 +186,25 @@ def test_the_panel_is_on_the_forms_grid(qtbot):
     assert len({field.x() for field in fields}) == 1
     labels = [x for x in window.output_panel.findChildren(QLabel) if x.isVisible()]
     assert {label.width() for label in labels} == {128}
+
+
+def test_every_choice_in_the_panel_fits_its_field(qtbot):
+    """Also when the crop, whose choices are the longest, is not offered."""
+    window = MainWindow()
+    qtbot.addWidget(window)
+    window._show_output_panel()
+    shown = [window.format_combo, window.proof_combo]
+    _pick(window.format_combo, "9:16")
+    _wide_video(window)
+    for combo in (*shown, window.crop_combo):
+        widest = max(
+            combo.fontMetrics().horizontalAdvance(combo.itemText(i))
+            for i in range(combo.count())
+        )
+        assert combo.width() >= widest + 34, combo.itemText(0)  # padding and arrow
+
+
+def test_the_check_in_the_panel_looks_like_the_ones_in_settings(qtbot):
+    window = MainWindow()
+    qtbot.addWidget(window)
+    assert "QCheckBox::indicator:checked" in window.bug_here.styleSheet()
