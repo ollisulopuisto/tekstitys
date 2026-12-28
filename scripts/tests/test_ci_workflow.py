@@ -43,7 +43,7 @@ class MacTestsPlacementTests(unittest.TestCase):
         path = WORKFLOWS / "macos-tests.yml"
         self.assertTrue(path.is_file(), "macos-tests.yml missing")
         text = path.read_text()
-        for trigger in ("workflow_call:", "workflow_dispatch:", "schedule:"):
+        for trigger in ("workflow_dispatch:", "schedule:"):
             self.assertIn(trigger, text)
         self.assertNotIn("pull_request", text)
         self.assertNotRegex(text, r"(?m)^  push:")
@@ -53,10 +53,55 @@ class MacTestsPlacementTests(unittest.TestCase):
         self.assertIn("cargo test --release", text)
         self.assertIn("python -m pytest", text)
 
-    def test_release_is_gated_on_the_macos_tests(self):
-        text = (WORKFLOWS / "release.yml").read_text()
-        self.assertIn("uses: ./.github/workflows/macos-tests.yml", text)
-        self.assertRegex(text, r"(?m)^    needs: \[build, tests\]$")
+
+def steps(job):
+    """The steps of a job that run something, by name, without the comments."""
+    found = {}
+    for step in re.split(r"(?m)^      - ", job)[1:]:
+        name = re.match(r"name: (.+)", step)
+        if name and re.search(r"(?m)^        run:", step):
+            lines = [x for x in step.splitlines()[1:] if x.strip()]
+            found[name[1]] = [x for x in lines if not x.strip().startswith("#")]
+    return found
+
+
+class ReleaseOnOneMacTests(unittest.TestCase):
+    """GitHub often has no Mac to give, and each one a run asks for can be the
+    one that never comes. A release asks for one, and tests and builds on it."""
+
+    def setUp(self):
+        self.text = (WORKFLOWS / "release.yml").read_text()
+        self.build = self.text.split("\n  build:\n")[1].split("\n  test-version:\n")[0]
+
+    def test_a_release_waits_for_one_mac(self):
+        called = re.findall(r"uses: \./(\.github/workflows/\S+)", self.text)
+        everything = self.text + "".join((ROOT / x).read_text() for x in called)
+        self.assertEqual(len(re.findall(r"(?m)^    runs-on: macos", everything)), 1)
+
+    def test_everything_the_mac_tests_run_is_run_before_a_release(self):
+        """A step added to the nightly tests cannot be left out of the release."""
+        release = steps(self.build)
+        for name, step in steps((WORKFLOWS / "macos-tests.yml").read_text()).items():
+            with self.subTest(step=name):
+                self.assertEqual(release.get(name), step)
+
+    def test_no_step_may_fail_quietly(self):
+        self.assertNotIn("continue-on-error", self.text)
+
+    def test_nothing_is_published_without_the_build_job(self):
+        for job in ("test-version", "release"):
+            body = self.text.split(f"\n  {job}:\n")[1]
+            self.assertTrue(body.startswith("    needs: build\n"), job)
+
+    def test_the_tests_run_between_the_build_and_the_certificate(self):
+        """After the app is built, so that nothing they leave behind gets into it;
+        before the certificate, so that they never run beside it."""
+        built = self.build.index("- name: Build Tekstitys.app\n")
+        signing = self.build.index("- name: Import Developer ID certificate\n")
+        for command in ("cargo clippy", "cargo test --release", "python -m pytest"):
+            with self.subTest(command=command):
+                self.assertIn(command, self.build)
+                self.assertTrue(built < self.build.index(command) < signing)
 
 
 class OneMacJobTests(unittest.TestCase):

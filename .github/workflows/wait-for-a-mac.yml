@@ -1,0 +1,31 @@
+name: Wait for a Mac
+
+# GitHub often has no Mac to give and drops the job unstarted. This starts such a
+# run again until a Mac comes. A run where something failed, or that a person
+# cancelled, is left alone: scripts/ci/wait_for_a_mac.py.
+on:
+  workflow_run:
+    workflows: [Release, macOS tests, Release credential transport]
+    types: [completed]
+
+permissions:
+  contents: read
+  checks: read # why a job ended
+  actions: write # start the run again
+
+concurrency: wait-for-a-mac-${{ github.event.workflow_run.id }}
+
+jobs:
+  wait:
+    if: github.event.workflow_run.conclusion != 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      # The default branch, never the code of the run it watches.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Start the run again while there is no Mac
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: python3 scripts/ci/wait_for_a_mac.py "$RUN_ID"

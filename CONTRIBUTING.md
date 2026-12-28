@@ -78,8 +78,12 @@ Python source and Python project configuration changes run Ruff. Workflow
 changes run all CI jobs. Other documentation-only changes skip the component
 jobs.
 
-The same two app suites run on a Mac in `macos-tests.yml`: every night, by hand,
-and before a release is published.
+The same two app suites run on a Mac in `macos-tests.yml`, every night and by hand.
+`release.yml` runs the same steps on the Mac that builds the app, before it signs.
+
+GitHub often has no Mac to give, and drops the job after about 15 minutes.
+`wait-for-a-mac.yml` then starts the run again, every ten minutes, up to 12 tries. It
+leaves alone a run where something failed or that a person cancelled.
 
 `scripts/tests/test_ci_runs_every_test.py` fails when a test file is in no pull
 request job. In CI `TEKSTITYS_RUN_EVERY_TEST=1` turns a skipped test into a

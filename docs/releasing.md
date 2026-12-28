@@ -22,9 +22,10 @@ code of the GPL proofreading libraries
    git push origin v26.10.26.1
    ```
 
-5. Follow the **Release** workflow in GitHub Actions. The job creates a
-   compressed DMG from `Tekstitys.app` and attaches it to the tag's GitHub
-   release.
+5. Follow the **Release** workflow in GitHub Actions. The job builds the app,
+   runs the Mac tests, creates a compressed DMG from `Tekstitys.app` and attaches
+   it to the tag's GitHub release. If GitHub has no Mac to give, the run fails
+   without a step run, and **Wait for a Mac** starts it again by itself.
 
 ## Publish a test version
 
