@@ -20,7 +20,7 @@ START = """
 import faulthandler, gc, sys, time, weakref
 faulthandler.enable()
 gc.disable()
-from PySide6.QtCore import QEvent
+from PySide6.QtCore import QEvent, QVariantAnimation
 from PySide6.QtWidgets import QApplication, QWidget
 from app import motion
 from app.services import frame_rate
@@ -64,6 +64,11 @@ owner = probe(sys.executable, "-c", "import time; time.sleep(20)")
     "motion.py: ended early": """
 owner, animation = play()
 motion.end(animation)
+del animation
+""",
+    "motion.py: finished": """
+owner, animation = play()
+until(lambda: animation.state() != QVariantAnimation.State.Running)
 del animation
 """,
 }

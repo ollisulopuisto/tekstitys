@@ -75,6 +75,14 @@ def test_motion_goes_from_start_to_end_and_ends_once(qtbot, host, moving):
     assert seen[-1] == 1.0 and seen == sorted(seen)
 
 
+def test_a_finished_animation_does_not_stay_with_its_owner(qtbot, host, moving):
+    """Nothing left holds the owner: not the step, not the end, not a child."""
+    ends = []
+    motion.play(host, "base", "standard", lambda part: None, lambda: ends.append(1))
+    qtbot.waitUntil(lambda: ends == [1])
+    qtbot.waitUntil(lambda: not host.findChildren(motion.QVariantAnimation))
+
+
 def test_the_system_is_asked_about_reduced_motion():
     assert isinstance(motion.system_reduces_motion(), bool)
 
