@@ -330,9 +330,17 @@ class SettingsWindow(QWidget):
 
     def _step_search(self, by: int) -> None:
         """To the next or the previous pane with a match."""
-        if self._found:
-            now = self._found.index(self._group.checkedButton().text())
-            self._go_to(self._found[(now + by) % len(self._found)])
+        if not self._found:
+            return
+        checked = self._group.checkedButton()
+        # The pane on screen may have been chosen after the search ran, so it
+        # need not be one of the matches: step in from the end being stepped to.
+        here = checked.text() if checked is not None else ""
+        if here in self._found:
+            now = self._found.index(here)
+        else:
+            now = -1 if by > 0 else 0
+        self._go_to(self._found[(now + by) % len(self._found)])
 
     def eventFilter(self, watched, event) -> bool:
         if watched is self.search and event.type() == QEvent.Type.KeyPress:
