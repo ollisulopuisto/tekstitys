@@ -334,9 +334,12 @@ class SettingsWindow(QWidget):
             return
         checked = self._group.checkedButton()
         # The pane on screen may have been chosen after the search ran, so it
-        # need not be one of the matches: step from before the first one then.
+        # need not be one of the matches: step in from the end being stepped to.
         here = checked.text() if checked is not None else ""
-        now = self._found.index(here) if here in self._found else -1
+        if here in self._found:
+            now = self._found.index(here)
+        else:
+            now = -1 if by > 0 else 0
         self._go_to(self._found[(now + by) % len(self._found)])
 
     def eventFilter(self, watched, event) -> bool:
