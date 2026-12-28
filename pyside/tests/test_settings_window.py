@@ -603,3 +603,18 @@ def test_the_output_panel_leads_to_the_video_pane(main):
         assert not main.output_panel.isVisible()
         assert main.settings_window.windowTitle().endswith("Video")
         main.settings_window.close()
+
+
+def test_stepping_a_search_from_a_pane_without_a_match_lands_on_a_match(make, qtbot):
+    """Picking a pane the search does not touch must not break the arrow keys."""
+    window = make()
+    window.open_pane("General")
+    qtbot.keyClicks(window.search, "whisper")
+    assert window.windowTitle().endswith("Transcription")
+    window.open_pane("Accounts")
+    assert window.windowTitle().endswith("Accounts")
+    qtbot.keyClick(window.search, Qt.Key.Key_Down)
+    assert window.windowTitle().endswith("Transcription") and _marked(window)
+    window.open_pane("Accounts")
+    qtbot.keyClick(window.search, Qt.Key.Key_Up)
+    assert window.windowTitle().endswith("Transcription") and _marked(window)
