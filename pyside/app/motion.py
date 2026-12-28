@@ -9,6 +9,7 @@ import logging
 import sys
 from typing import Callable
 
+import shiboken6
 from PySide6.QtCore import QEasingCurve, QObject, QPointF, QVariantAnimation
 from PySide6.QtWidgets import QApplication, QStyle
 
@@ -43,13 +44,23 @@ def _curve(name: str) -> QEasingCurve:
     return curve
 
 
+def _let_go(animation: QVariantAnimation) -> None:
+    """Drop the animation's callbacks, which hold its owner.
+
+    They go while the owner is in use: freed as the animation is deleted, they
+    could take the owner along, and it its child again. Safe twice, since `done`
+    may have ended the animation already."""
+    for signal in (animation.valueChanged, animation.finished):
+        try:
+            signal.disconnect()
+        except RuntimeError:  # nothing left to disconnect
+            pass
+
+
 def end(animation: QVariantAnimation | None) -> None:
-    """Stop what `play` returned, where it is."""
-    if animation is not None:
-        # Both callbacks go now, while the owner is in use: freed as the animation
-        # is deleted, they could take the owner along, and it its child again.
-        animation.valueChanged.disconnect()
-        animation.finished.disconnect()
+    """Stop what `play` returned, where it is. One that has finished is gone."""
+    if animation is not None and shiboken6.isValid(animation):
+        _let_go(animation)
         animation.stop()
         animation.deleteLater()
 
@@ -78,5 +89,9 @@ def play(
     animation.setEasingCurve(_curve(easing))
     animation.valueChanged.connect(step)
     animation.finished.connect(done)
+    # One that finishes is one nobody ends: without this it stays a child of its
+    # owner, holding the callbacks that hold the owner. Freed once `done` is in.
+    animation.finished.connect(animation.deleteLater)
+    animation.finished.connect(lambda: _let_go(animation))
     animation.start()
     return animation
