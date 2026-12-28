@@ -3,9 +3,12 @@
 import pytest
 from PySide6.QtCore import QSettings, Qt
 from PySide6.QtGui import QPixmap
-from PySide6.QtWidgets import QAbstractButton, QComboBox
+from PySide6.QtWidgets import QAbstractButton, QComboBox, QLabel
 
-from app.views.main_window import BUMPERS, MainWindow
+from app.models.project import VideoMetadata
+from app.services import render_settings
+from app.services.render_settings import BUMPERS
+from app.views.main_window import MainWindow
 
 
 def _strip_widgets(window):
@@ -84,6 +87,17 @@ def test_video_menu_opens_the_output_panel(qtbot):
     assert window.output_panel.isVisible()
 
 
+def _change_logo(window):
+    render_settings.set_bug_path("/tmp/logo.png")
+    window._show_video_settings()
+
+
+def _logo_off_here(window):
+    window.project.video = VideoMetadata(path="/tmp/has-its-own.mp4")
+    _change_logo(window)
+    window.bug_here.click()
+
+
 def _change_bumpers(window):
     QSettings().setValue(BUMPERS["outro"], "/tmp/outro.mov")
     window._update_bumpers_button()
@@ -95,7 +109,8 @@ CHANGES = {
     "proof_combo": (lambda w: _pick(w.proof_combo, 540), "+540p"),
     "crop_combo": (lambda w: _pick(w.crop_combo, "end"), "Crop from end"),
     "bumpers_btn": (_change_bumpers, "+ outro"),
-    "bug_btn": (lambda w: w.set_bug_path("/tmp/logo.png"), "logo"),
+    "bug_btn": (_change_logo, "+ logo"),
+    "bug_here": (_logo_off_here, "Logo off"),
 }
 
 
@@ -157,3 +172,17 @@ def test_the_crop_is_named_only_while_the_shapes_differ(qtbot):
     window.player.canvas.set_fallback_pixmap(tall)
     window._on_video_size_changed(1080, 1920)
     assert "Crop" not in window.output_btn.text()
+
+
+def test_the_panel_is_on_the_forms_grid(qtbot):
+    """Selkeä, Forms: one label column, and every field starts on the same line."""
+    window = MainWindow()
+    qtbot.addWidget(window)
+    _pick(window.format_combo, "9:16")
+    _wide_video(window)
+    window._show_output_panel()
+    fields = [getattr(window, name) for name in CHANGES]
+    assert all(field.isVisible() for field in fields)
+    assert len({field.x() for field in fields}) == 1
+    labels = [x for x in window.output_panel.findChildren(QLabel) if x.isVisible()]
+    assert {label.width() for label in labels} == {128}
