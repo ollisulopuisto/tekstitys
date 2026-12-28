@@ -7,6 +7,25 @@ and this project adheres to [Calendar Versioning](https://calver.org/) (`vYY.MM.
 
 ## [Unreleased]
 
+### Added
+
+- Settings has a search field (⌘F). It opens the pane that has what you look for
+  and marks it; ↓ and ↑ go to the next match.
+- Settings has a Video pane for the intro and outro clips and the logo, which go
+  with every render. Output shows what is chosen, and still turns the logo off for
+  one video. If a chosen file has been moved or deleted, Settings says so.
+
+### Changed
+
+- The Settings window grows and shrinks smoothly between panes, unless Reduce
+  motion is on.
+- Buttons that download or connect say so while they work, and errors are in red.
+- The Output panel is easier to read: its labels and fields are lined up.
+
+### Fixed
+
+- The field for words per caption was white in the dark appearance.
+
 ## [v26.12.28.1] - 2026-12-28
 
 ### Added

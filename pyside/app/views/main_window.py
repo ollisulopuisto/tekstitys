@@ -24,6 +24,7 @@ from PySide6.QtGui import (
 )
 from PySide6.QtWidgets import (
     QApplication,
+    QCheckBox,
     QComboBox,
     QDialog,
     QFileDialog,
@@ -59,7 +60,13 @@ from app.models.captions import (
     combine_separated_syllables,
 )
 from app.portal_client import Portal, PortalError
-from app.services import media, transcribe_range, updates, whatsnew
+from app.services import (
+    media,
+    render_settings,
+    transcribe_range,
+    updates,
+    whatsnew,
+)
 from app.services.frame_rate import FrameRateProbe
 from app.services.broll import pipeline as broll_pipeline
 from app.services.broll import reel as broll_reel
@@ -85,7 +92,13 @@ from app.views.command_palette import CommandPalette, action_rows
 from app.views.settings_window import SettingsWindow
 from app.services import vision_frames
 from app.views.thumbnail_panel import ThumbnailPanel
-from app.views.tile_buttons import ROW_HEIGHT, SMALL_QSS, dense_tile, segments
+from app.views.tile_buttons import (
+    CHECK_STYLE,
+    ROW_HEIGHT,
+    SMALL_QSS,
+    dense_tile,
+    segments,
+)
 from app.views.flow_layout import FlowLayout
 from app.views.timeline import TimelineScroll, VisualTimelineWidget
 from app.views.toast import Toast
@@ -122,6 +135,8 @@ CROP_SUMMARY = {
     "end": "Crop from end",
 }
 CROP_MODE_KEY = "render/crop_mode"
+PANEL_FIELD_WIDTH = 256  # the longest choice, a crop, fits
+PANEL_LABEL_WIDTH = 128  # Selkeä, Forms: the label column of a panel
 # Shapes closer than this are the same shape: nothing to crop or letterbox.
 ASPECT_TOLERANCE = 0.01
 
@@ -132,33 +147,11 @@ PROOF_COPIES = [
     ("+ 540p proof", 540),
 ]
 
-# Ready-made clips joined before and after every render (a channel ident, "listen
-# to the new episode"), kept between sessions: which one, its QSettings key.
-BUMPERS = {"intro": "render/intro_video", "outro": "render/outro_video"}
 # An audio-only episode opens too: it is transcribed and fed to the B-roll reel.
 OPEN_FILES = (
     "Video and Audio (*.mp4 *.mov *.mkv *.avi *.webm *.wmv *.m4v *.ts "
     "*.m4a *.mp3 *.wav *.aac *.flac *.ogg);;All Files (*)"
 )
-BUMPER_FILES = "Video (*.mp4 *.mov *.m4v *.mkv *.webm)"
-
-# A logo ("bug") laid over the video in a corner, for sources without one.
-# Chosen once, kept in QSettings; each video can opt out (it has its own bug).
-BUG_PATH_KEY = "render/bug_path"
-BUG_STYLE_KEYS = {
-    "corner": ("render/bug_corner", "top-right"),
-    "sizePct": ("render/bug_size", 12.0),
-    "opacity": ("render/bug_opacity", 0.85),
-}
-BUG_CORNERS = [
-    ("Top left", "top-left"),
-    ("Top right", "top-right"),
-    ("Bottom left", "bottom-left"),
-    ("Bottom right", "bottom-right"),
-]
-BUG_SIZES = [("Small", 8.0), ("Medium", 12.0), ("Large", 16.0)]
-BUG_OPACITIES = [("Solid", 1.0), ("85 %", 0.85), ("60 %", 0.6)]
-BUG_FILES = "Images (*.png *.webp *.jpg *.jpeg)"
 
 # Where the review page (review/ in this repo) is published by GitHub Pages.
 REVIEW_PAGE_URL = "https://ollisulopuisto.github.io/pycapslap/"
@@ -533,20 +526,17 @@ class MainWindow(QMainWindow):
             lambda _i: self._update_output_summary()
         )
 
-        # Intro and outro clips, joined to the render in the same encode.
+        # What goes with every render is chosen in Settings; here is what it is now,
+        # and whether this video gets the logo.
         self.bumpers_btn = dense_tile("Intro/outro", "layers", "Intro and outro clips")
-        self.bumpers_menu = QMenu(self.bumpers_btn)
-        self.bumpers_menu.aboutToShow.connect(self._fill_bumpers_menu)
-        self.bumpers_btn.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
-        self.bumpers_btn.setMenu(self.bumpers_menu)
+        self.bumpers_btn.clicked.connect(self._open_video_settings)
         self._update_bumpers_button()
-
-        # A logo in a corner, for videos that don't carry one of their own.
         self.bug_btn = dense_tile("Logo", "tag", "A logo in a corner of the video")
-        self.bug_menu = QMenu(self.bug_btn)
-        self.bug_menu.aboutToShow.connect(self._fill_bug_menu)
-        self.bug_btn.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
-        self.bug_btn.setMenu(self.bug_menu)
+        self.bug_btn.clicked.connect(self._open_video_settings)
+        self.bug_here = QCheckBox("Put it on this video")
+        theme.style(self.bug_here, CHECK_STYLE)
+        self.bug_here.setToolTip("Turn this off for a video that has a logo already.")
+        self.bug_here.clicked.connect(self.set_bug_on_this_video)
         self._apply_bug()
 
         # One Output button carries every render setting, so the strip holds
@@ -559,14 +549,31 @@ class MainWindow(QMainWindow):
         self.output_btn.clicked.connect(self._show_output_panel)
 
         self.output_panel = QDialog(self, Qt.WindowType.Popup)
+        # Selkeä's form grid: one label column, and the fields on one line.
         output_form = QFormLayout(self.output_panel)
-        output_form.setContentsMargins(12, 12, 12, 12)
-        output_form.setSpacing(8)
-        output_form.addRow("Format", self.format_combo)
-        output_form.addRow(self.crop_label, self.crop_combo)
-        output_form.addRow("Proof copy", self.proof_combo)
-        output_form.addRow("Intro/outro", self.bumpers_btn)
-        output_form.addRow("Logo", self.bug_btn)
+        output_form.setContentsMargins(16, 16, 16, 16)
+        output_form.setHorizontalSpacing(12)
+        output_form.setVerticalSpacing(10)
+        output_form.setFieldGrowthPolicy(
+            QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow
+        )
+        for label, field in (
+            ("Format", self.format_combo),
+            (self.crop_label, self.crop_combo),
+            ("Proof copy", self.proof_combo),
+            ("Intro and outro", self.bumpers_btn),
+            ("Logo", self.bug_btn),
+            ("", self.bug_here),
+        ):
+            label = QLabel(label) if isinstance(label, str) else label
+            label.setFixedSize(PANEL_LABEL_WIDTH, ROW_HEIGHT)
+            label.setAlignment(
+                Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
+            )
+            field.setFixedHeight(ROW_HEIGHT)
+            field.setMinimumWidth(PANEL_FIELD_WIDTH)
+            field.setAttribute(Qt.WidgetAttribute.WA_LayoutUsesWidgetRect)
+            output_form.addRow(label, field)
 
         self.thumb_btn = dense_tile("Thumbnail", "image", tooltip("extract_thumbnail"))
         self.thumb_btn.clicked.connect(self.trigger_extract_thumbnail)
@@ -1603,16 +1610,17 @@ class MainWindow(QMainWindow):
                 action=("Transcribe", self._on_transcribe_requested),
             )
 
-    def bumper_path(self, which: str) -> str:
-        """The intro or outro clip to join to renders; '' for none."""
-        return str(QSettings().value(BUMPERS[which], "", type=str) or "")
-
-    def set_bumper(self, which: str, path: str) -> None:
-        QSettings().setValue(BUMPERS[which], path)
+    def _show_video_settings(self) -> None:
+        """The clips or the logo changed in Settings."""
         self._update_bumpers_button()
+        self._apply_bug()
+
+    def _open_video_settings(self) -> None:
+        self.output_panel.close()
+        self.open_settings("Video")
 
     def _update_bumpers_button(self) -> None:
-        intro, outro = self.bumper_path("intro"), self.bumper_path("outro")
+        intro, outro = map(render_settings.bumper_path, ("intro", "outro"))
         parts = [name for name, path in (("intro", intro), ("outro", outro)) if path]
         self.bumpers_btn.setText(
             "+ " + " & ".join(parts) if parts else "No intro/outro"
@@ -1624,43 +1632,12 @@ class MainWindow(QMainWindow):
         self.bumpers_btn.setToolTip(
             "Clips played before and after the captioned video in every render.\n"
             + "\n".join(lines)
+            + "\nOpens Settings, where you choose them."
         )
         if hasattr(self, "output_btn"):
             self._update_output_summary()
 
-    def _fill_bumpers_menu(self) -> None:
-        menu = self.bumpers_menu
-        menu.clear()
-        for which in BUMPERS:
-            path = self.bumper_path(which)
-            title = which.capitalize()
-            current = menu.addAction(
-                f"{title}: {Path(path).name}" if path else f"{title}: none"
-            )
-            current.setEnabled(False)
-            menu.addAction(f"Choose {title}…", lambda w=which: self._choose_bumper(w))
-            if path:
-                menu.addAction(f"No {title}", lambda w=which: self.set_bumper(w, ""))
-            menu.addSeparator()
-
-    def _choose_bumper(self, which: str) -> None:
-        start = self.bumper_path(which) or os.path.dirname(
-            self.project.video_path or ""
-        )
-        path, _ = QFileDialog.getOpenFileName(
-            self, f"Choose {which.capitalize()} Clip", start, BUMPER_FILES
-        )
-        if path:
-            self.set_bumper(which, path)
-
     # ── Logo ("bug") ──────────────────────────────────────────────────────
-
-    def bug_style(self) -> dict:
-        settings = QSettings()
-        return {
-            name: type(default)(settings.value(key, default))
-            for name, (key, default) in BUG_STYLE_KEYS.items()
-        }
 
     def bug_on_this_video(self) -> bool:
         """Whether the logo goes on the current video: yes, unless turned off for it."""
@@ -1672,18 +1649,10 @@ class MainWindow(QMainWindow):
 
     def watermark_params(self) -> dict | None:
         """The `watermark` the render gets, or None."""
-        path = str(QSettings().value(BUG_PATH_KEY, "", type=str) or "")
+        path = render_settings.bug_path()
         if not path or not self.bug_on_this_video():
             return None
-        return {"path": path, **self.bug_style()}
-
-    def set_bug_path(self, path: str) -> None:
-        QSettings().setValue(BUG_PATH_KEY, path)
-        self._apply_bug()
-
-    def set_bug_style(self, name: str, value) -> None:
-        QSettings().setValue(BUG_STYLE_KEYS[name][0], value)
-        self._apply_bug()
+        return {"path": path, **render_settings.bug_style()}
 
     def set_bug_on_this_video(self, on: bool) -> None:
         if self.project.video_path:
@@ -1697,16 +1666,19 @@ class MainWindow(QMainWindow):
     def _apply_bug(self) -> None:
         """Button text and the preview, after any change to the logo or the video."""
         params = self.watermark_params()
-        path = str(QSettings().value(BUG_PATH_KEY, "", type=str) or "")
+        path = render_settings.bug_path()
         if not path:
             self.bug_btn.setText("No logo")
         elif params:
             self.bug_btn.setText("+ logo")
         else:
             self.bug_btn.setText("Logo off")
+        self.bug_here.setEnabled(bool(path) and bool(self.project.video_path))
+        self.bug_here.setChecked(bool(path) and self.bug_on_this_video())
         self.bug_btn.setToolTip(
             "A logo in a corner of the render, for videos without one of their own."
             + (f"\nLogo: {Path(path).name}" if path else "")
+            + "\nOpens Settings, where you choose it."
         )
         if not hasattr(self, "player"):
             return  # still building the window; __init__ applies it again
@@ -1717,43 +1689,6 @@ class MainWindow(QMainWindow):
             canvas.set_watermark(None)
         if hasattr(self, "output_btn"):
             self._update_output_summary()
-
-    def _fill_bug_menu(self) -> None:
-        menu = self.bug_menu
-        menu.clear()
-        path = str(QSettings().value(BUG_PATH_KEY, "", type=str) or "")
-        current = menu.addAction(f"Logo: {Path(path).name}" if path else "Logo: none")
-        current.setEnabled(False)
-        on = menu.addAction("Put it on this video")
-        on.setCheckable(True)
-        on.setChecked(bool(path) and self.bug_on_this_video())
-        on.setEnabled(bool(path) and bool(self.project.video_path))
-        on.toggled.connect(self.set_bug_on_this_video)
-        menu.addSeparator()
-        menu.addAction("Choose Logo…", self._choose_bug)
-        if path:
-            menu.addAction("No Logo", lambda: self.set_bug_path(""))
-        style = self.bug_style()
-        for title, name, choices in (
-            ("Corner", "corner", BUG_CORNERS),
-            ("Size", "sizePct", BUG_SIZES),
-            ("Opacity", "opacity", BUG_OPACITIES),
-        ):
-            sub = menu.addMenu(title)
-            sub.setEnabled(bool(path))
-            for label, value in choices:
-                action = sub.addAction(label)
-                action.setCheckable(True)
-                action.setChecked(style[name] == value)
-                action.triggered.connect(
-                    lambda _=False, n=name, v=value: self.set_bug_style(n, v)
-                )
-
-    def _choose_bug(self) -> None:
-        start = str(QSettings().value(BUG_PATH_KEY, "", type=str) or "")
-        path, _ = QFileDialog.getOpenFileName(self, "Choose Logo", start, BUG_FILES)
-        if path:
-            self.set_bug_path(path)
 
     # ── Review portal ─────────────────────────────────────────────────────
 
@@ -1927,8 +1862,8 @@ class MainWindow(QMainWindow):
             "exportFormats": [export_fmt],
             "cropStrategy": self._crop_mode(),
             "proofShortSide": self.proof_combo.currentData() or None,
-            "introVideo": self.bumper_path("intro") or None,
-            "outroVideo": self.bumper_path("outro") or None,
+            "introVideo": render_settings.bumper_path("intro") or None,
+            "outroVideo": render_settings.bumper_path("outro") or None,
             "watermark": self.watermark_params(),
             "karaoke": self.project.style.karaoke,
             "multiline": self.project.style.multiline,
@@ -2472,6 +2407,7 @@ class MainWindow(QMainWindow):
         if self.settings_window is None:
             self.settings_window = SettingsWindow(self.core, parent=self)
             self.settings_window.engine_changed.connect(self._choose_backend)
+            self.settings_window.video_changed.connect(self._show_video_settings)
             self.settings_window.test_versions_chosen.connect(self._set_test_versions)
         self.settings_window.open_pane(pane)
 

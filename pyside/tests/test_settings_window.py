@@ -17,14 +17,14 @@ from PySide6.QtWidgets import (
     QSpinBox,
 )
 
-from app import labels
+from app import labels, motion, theme
 from app.models.captions import DEFAULT_MAX_CAPTION_WORDS
 from app.portal_client import PortalError
-from app.services import secret_store
+from app.services import render_settings, secret_store
 from app.views.main_window import MainWindow
 from app.views.settings_window import SettingsWindow
 
-PANES = ["General", "Transcription", "Accounts"]
+PANES = ["General", "Transcription", "Video", "Accounts"]
 
 
 class FakeCore:
@@ -107,11 +107,11 @@ def test_keys_choose_a_pane(make, qtbot):
     window = make()
     window.open_pane("General")
     qtbot.waitUntil(window.isActiveWindow)
-    qtbot.keyClick(window, Qt.Key.Key_3, Qt.KeyboardModifier.ControlModifier)
+    qtbot.keyClick(window, Qt.Key.Key_4, Qt.KeyboardModifier.ControlModifier)
     assert window.windowTitle().endswith("Accounts")
-    window.pane_buttons[2].setFocus()
-    qtbot.keyClick(window.pane_buttons[2], Qt.Key.Key_Left)
-    assert window.windowTitle().endswith("Transcription")
+    window.pane_buttons[3].setFocus()
+    qtbot.keyClick(window.pane_buttons[3], Qt.Key.Key_Left)
+    assert window.windowTitle().endswith("Video")
 
 
 FIELDS = (QCheckBox, QRadioButton, QComboBox, QLineEdit, QSpinBox)
@@ -130,7 +130,11 @@ def _shown(window, kinds):
 def test_every_field_starts_on_the_same_line(make, name):
     window = make()
     window.open_pane(name)
-    lefts = {w.mapTo(window, QPoint(0, 0)).x() for w in _shown(window, FIELDS)}
+    lefts = {
+        w.mapTo(window, QPoint(0, 0)).x()
+        for w in _shown(window, FIELDS)
+        if w is not window.search
+    }
     assert len(lefts) == 1, lefts
 
 
@@ -148,6 +152,8 @@ def test_the_window_fits_its_pane_and_cuts_nothing(make, name):
         for w in _shown(window, (*FIELDS, QPushButton, QLabel)):
             corner = w.mapTo(window, w.rect().bottomRight())
             assert window.rect().contains(corner), w
+        for button in _shown(window, (QPushButton,)):
+            assert button.width() >= button.sizeHint().width(), button.text()
         for label in _shown(window, (QLabel,)):
             if label.wordWrap():
                 assert label.height() >= label.heightForWidth(label.width()), (
@@ -371,3 +377,229 @@ def test_the_orukeet_model_says_what_was_found(make, answer, said, button):
     assert said in window.orukeet_status.text()
     assert window.orukeet_button.text() == labels.label(button)
     assert window.orukeet_button.isEnabled()
+
+
+# Selkeä, Settings: search across the panes
+
+
+def _marked(window):
+    return {
+        row.label.text()
+        for row in window.rows
+        if row.isVisible() and row.property("match")
+    }
+
+
+def test_search_opens_the_first_pane_with_a_match_and_marks_it(make, qtbot):
+    window = make()
+    window.open_pane("General")
+    qtbot.keyClicks(window.search, "WHISPER")
+    assert window.windowTitle().endswith("Transcription")
+    assert _marked(window) == {"Speech engine", "Whisper model"}
+    window.search.clear()
+    assert _marked(window) == set()
+    assert window.windowTitle().endswith("Transcription")
+
+
+def test_help_can_be_read_on_a_marked_row(make):
+    """The fill of a match is darker than the panel, so faint help is not enough."""
+    window = make()
+    window.search.setText("orukeet")
+    row = next(row for row in window.rows if row.property("match"))
+    help_label = row.findChildren(QLabel)[-1]
+    assert theme.token("text_secondary") in help_label.styleSheet()
+    window.search.clear()
+    assert theme.token("text_tertiary") in help_label.styleSheet()
+
+
+def test_the_help_of_a_check_is_under_its_text(make):
+    window = make()
+    window.open_pane("General")
+    box = window.auto_update
+    text = box.mapTo(window, QPoint(0, 0)).x() + 14
+    assert window.update_help.mapTo(window, QPoint(0, 0)).x() > text
+
+
+def test_search_steps_through_the_panes_that_match(make, qtbot):
+    window = make()
+    window.open_pane("General")
+    qtbot.keyClicks(window.search, "video")
+    first = window.windowTitle()
+    qtbot.keyClick(window.search, Qt.Key.Key_Down)
+    second = window.windowTitle()
+    assert first != second and _marked(window)
+    qtbot.keyClick(window.search, Qt.Key.Key_Up)
+    assert window.windowTitle() == first
+
+
+def test_a_search_with_no_match_says_so_in_the_panes_place(make, qtbot):
+    window = make()
+    window.open_pane("General")
+    qtbot.keyClicks(window.search, "zebra")
+    assert window.no_match.isVisible()
+    assert window.no_match.text() == "No setting matches “zebra”."
+    assert not any(pane.isVisible() for pane in window.panes.values())
+    qtbot.keyClick(window.search, Qt.Key.Key_Escape)
+    assert window.search.text() == "" and not window.no_match.isVisible()
+    shown = [name for name, pane in window.panes.items() if pane.isVisible()]
+    assert len(shown) == 1 and window.windowTitle().endswith(shown[0])
+
+
+def test_choosing_a_pane_ends_a_search_that_found_nothing(make, qtbot):
+    window = make()
+    window.open_pane("General")
+    qtbot.keyClicks(window.search, "zebra")
+    window.pane_buttons[0].click()
+    assert window.panes["General"].isVisible() and not window.no_match.isVisible()
+
+
+def test_every_setting_can_be_found_by_its_own_words(make):
+    """A row that is not made with `_row` is not found, and not on the grid."""
+    window = make()
+    for name, pane in window.panes.items():
+        fields = [w for kind in FIELDS for w in pane.findChildren(kind)]
+        for field in fields:
+            if isinstance(field.parentWidget(), QSpinBox):
+                continue
+            row = field.parentWidget()
+            assert row in window.rows, (name, field)
+            assert row.label.text() and window.matches(row, row.label.text())
+
+
+# Selkeä, Settings and Forms: how it moves and looks
+
+
+def test_the_height_follows_the_pane_and_ends_right(make, qtbot, monkeypatch):
+    window = make()
+    window.open_pane("Transcription")
+    tall = window.height()
+    window.open_pane("General")
+    short = window.height()
+    assert short < tall
+    monkeypatch.setattr(motion, "reduced", lambda: False)
+    window.open_pane("Transcription")
+    assert window.height() < tall
+    # The pane has its full size at once; only the window's edge moves.
+    assert window.content.height() == tall
+    qtbot.waitUntil(lambda: window.height() == tall)
+
+
+@pytest.mark.parametrize("name", PANES)
+@pytest.mark.parametrize("scheme", ["light", "dark"])
+def test_no_field_has_the_platforms_own_colours(make, monkeypatch, name, scheme):
+    """The number field was white in the dark scheme: it had no style."""
+    monkeypatch.setattr(theme, "_scheme", scheme)
+    monkeypatch.setattr(theme, "_tokens", theme.build(scheme, None))
+    window = make()
+    window.open_pane(name)
+    raised = theme.token("surface_raised").lower()
+    for field in _shown(window, (QLineEdit, QComboBox, QSpinBox)):
+        if not field.isEnabled():
+            continue
+        image = field.grab().toImage()
+        x, y = field.width() // 2, 4
+        assert image.pixelColor(x, y).name() == raised, field
+
+
+@pytest.mark.parametrize(
+    "start, button, says",
+    [
+        ("installOrukeet", "orukeet_button", "Downloading…"),
+        ("downloadWhisperModel", "whisper_button", "Downloading…"),
+    ],
+)
+def test_a_working_button_says_so_and_keeps_its_width(make, start, button, says):
+    held = Future()
+    window = make(
+        FakeCore(checkOrukeetInstalled=False, checkWhisperModel=False, **{start: held})
+    )
+    window.open_pane("Transcription")
+    button = getattr(window, button)
+    before, width = button.text(), button.width()
+    button.click()
+    assert button.text() == says and not button.isEnabled()
+    assert button.width() == width
+    held.set_exception(RuntimeError("no network"))
+    assert button.text() == before and button.isEnabled()
+
+
+def test_an_error_is_not_dressed_as_help(make):
+    window = make(FakeCore(checkOrukeetInstalled=RuntimeError("disk")))
+    window.open_pane("Transcription")
+    red = theme.token("danger_text")
+    assert red in window.orukeet_status.styleSheet()
+    assert red not in window.whisper_status.styleSheet()
+    window.core.answers["checkOrukeetInstalled"] = True
+    window._check_orukeet()
+    assert red not in window.orukeet_status.styleSheet()
+
+
+# Video: what goes with every render
+
+
+def test_the_clips_and_the_logo_are_chosen_in_settings(main, monkeypatch, tmp_path):
+    from PySide6.QtGui import QPixmap
+
+    logo = tmp_path / "logo.png"
+    picture = QPixmap(40, 20)
+    picture.fill(Qt.GlobalColor.red)
+    picture.save(str(logo))
+    clip = tmp_path / "ident.mov"
+    clip.write_bytes(b"x")
+    main.open_settings("Video")
+    window = main.settings_window
+    assert not window.logo_corner.isEnabled()
+
+    monkeypatch.setattr(window, "_pick_file", lambda *_: str(clip))
+    window.clip_rows["intro"].choose.click()
+    assert render_settings.bumper_path("intro") == str(clip)
+    assert "ident.mov" in window.clip_rows["intro"].status.text()
+    assert "+ intro" in main.output_btn.text()
+    window.clip_rows["intro"].remove.click()
+    assert render_settings.bumper_path("intro") == ""
+    assert not window.clip_rows["intro"].remove.isEnabled()
+
+    monkeypatch.setattr(window, "_pick_file", lambda *_: str(logo))
+    window.logo_row.choose.click()
+    for combo, text in (
+        (window.logo_corner, "Bottom left"),
+        (window.logo_size, "Small"),
+        (window.logo_opacity, "60"),
+    ):
+        combo.setCurrentText(text)
+        combo.activated.emit(combo.currentIndex())  # as a click on the item does
+    assert main.watermark_params() == {
+        "path": str(logo),
+        "corner": "bottom-left",
+        "sizePct": 8.0,
+        "opacity": 0.6,
+    }
+    assert main.player.canvas.watermark is not None
+    window.logo_row.remove.click()
+    assert main.watermark_params() is None and not window.logo_corner.isEnabled()
+
+
+def test_not_choosing_a_file_changes_nothing(make, monkeypatch):
+    render_settings.set_bumper("outro", "/clips/outro.mov")
+    window = make()
+    monkeypatch.setattr(window, "_pick_file", lambda *_: "")
+    window.clip_rows["outro"].choose.click()
+    assert render_settings.bumper_path("outro") == "/clips/outro.mov"
+
+
+def test_a_chosen_file_that_is_gone_is_said(make):
+    render_settings.set_bumper("intro", "/not/there.mov")
+    window = make()
+    window.open_pane("Video")
+    status = window.clip_rows["intro"].status
+    assert "there.mov is not there any more" in status.text()
+    assert theme.token("danger_text") in status.styleSheet()
+
+
+def test_the_output_panel_leads_to_the_video_pane(main):
+    for button in (main.bumpers_btn, main.bug_btn):
+        main._show_output_panel()
+        button.click()
+        assert not main.output_panel.isVisible()
+        assert main.settings_window.windowTitle().endswith("Video")
+        main.settings_window.close()

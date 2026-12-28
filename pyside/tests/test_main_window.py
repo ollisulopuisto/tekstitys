@@ -4,6 +4,7 @@ import pytest
 
 from app.models.captions import CaptionSegment
 from app.models.project import VideoMetadata
+from app.services import render_settings
 from PySide6.QtWidgets import QSplitter
 
 from app.views.main_window import MainWindow
@@ -1007,7 +1008,8 @@ def test_render_asks_for_the_chosen_proof_copy(qtbot, tmp_path):
     assert (burn["introVideo"], burn["outroVideo"]) == (None, None)
 
     # Chosen clips go with every render, and outlive the window.
-    window.set_bumper("outro", "/clips/listen-now.mp4")
+    render_settings.set_bumper("outro", "/clips/listen-now.mp4")
+    window._show_video_settings()
     window._on_render_video_requested()
     burn = [p for m, p in calls if m == "burn"][-1]
     assert (burn["introVideo"], burn["outroVideo"]) == (None, "/clips/listen-now.mp4")
@@ -1016,12 +1018,10 @@ def test_render_asks_for_the_chosen_proof_copy(qtbot, tmp_path):
 
     again = MainWindow(core_client=MockCore())
     qtbot.addWidget(again)
-    assert again.bumper_path("outro") == "/clips/listen-now.mp4"
-    again._fill_bumpers_menu()
-    labels = [a.text() for a in again.bumpers_menu.actions() if a.text()]
-    assert "Outro: listen-now.mp4" in labels and "No Outro" in labels
-    assert "No Intro" not in labels
-    again.set_bumper("outro", "")
+    assert again.bumpers_btn.text() == "+ outro"
+    assert "listen-now.mp4" in again.bumpers_btn.toolTip()
+    render_settings.set_bumper("outro", "")
+    again._show_video_settings()
     assert again.bumpers_btn.text() == "No intro/outro"
     again.close()
 
@@ -1063,9 +1063,11 @@ def test_the_logo_goes_into_the_render_unless_turned_off_for_the_video(qtbot, tm
     assert window.watermark_params() is None
     assert window.bug_btn.text() == "No logo"
 
-    window.set_bug_path(str(logo))
-    window.set_bug_style("corner", "bottom-left")
-    window.set_bug_style("sizePct", 8.0)
+    render_settings.set_bug_path(str(logo))
+    render_settings.set_bug_style("corner", "bottom-left")
+    render_settings.set_bug_style("sizePct", 8.0)
+    window._show_video_settings()
+    assert not window.bug_here.isEnabled()  # no video yet
     assert window.watermark_params() == {
         "path": str(logo),
         "corner": "bottom-left",
@@ -1077,17 +1079,16 @@ def test_the_logo_goes_into_the_render_unless_turned_off_for_the_video(qtbot, tm
 
     # This video has its own bug: off for it, still on for others.
     window.project.video = VideoMetadata(path=str(tmp_path / "has-bug.mp4"))
-    window.set_bug_on_this_video(False)
+    window._apply_bug()
+    assert window.bug_here.isEnabled() and window.bug_here.isChecked()
+    window.bug_here.click()
     assert window.watermark_params() is None
     assert window.player.canvas.watermark is None
     assert window.bug_btn.text() == "Logo off"
     window.project.video = VideoMetadata(path=str(tmp_path / "plain.mp4"))
     window._apply_bug()
     assert window.watermark_params() is not None
-
-    window._fill_bug_menu()
-    labels = [a.text() for a in window.bug_menu.actions()]
-    assert "Logo: logo.png" in labels and "Put it on this video" in labels
+    assert window.bug_here.isChecked()
     window.close()
 
 
