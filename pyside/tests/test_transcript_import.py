@@ -87,6 +87,22 @@ def test_cues_with_no_empty_line_between_them_are_still_two():
     ]
 
 
+def test_cues_without_numbers_and_without_empty_lines_are_all_read():
+    """A cue may begin with its time line alone. It is not the words of the one before
+    it, and it is not passed over either."""
+    text = (
+        "00:00:01.000 --> 00:00:02.000\nMoi kaikki\n"
+        "00:00:03.000 --> 00:00:04.000\ntoinen rivi\n"
+        "00:00:05.000 --> 00:00:06.000\nkolmas juttu\n"
+    )
+    cues = transcript.read(text)
+    assert [(c.start_ms, c.end_ms, c.text) for c in cues] == [
+        (1000, 2000, "Moi kaikki"),
+        (3000, 4000, "toinen rivi"),
+        (5000, 6000, "kolmas juttu"),
+    ]
+
+
 def test_whisper_keeps_the_time_of_each_word_and_joins_the_parts_of_one():
     (cue,) = transcript.read(json.dumps(WHISPER))
     assert cue.text == "Moi kauko-ohjattava."
