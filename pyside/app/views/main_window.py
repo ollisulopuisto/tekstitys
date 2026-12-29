@@ -48,6 +48,7 @@ from PySide6.QtWidgets import (
 
 from app.models.changes import changed_rows, describe
 from app.models.history import History
+from app.models import transcript
 from app.models.captions import CaptionsFile, UnreadableCaptions
 from app.core_client import CoreClient
 from app.models.captions import (
@@ -1531,6 +1532,64 @@ class MainWindow(QMainWindow):
                 wrong = True
         return None
 
+    def _on_import_transcript(self) -> None:
+        if not self.project.video_path:
+            self._say_what_is_missing()
+            return
+        path, _ = QFileDialog.getOpenFileName(
+            self,
+            "Import Transcript",
+            os.path.dirname(self.project.video_path),
+            "Transcripts (*.srt *.vtt *.json);;All Files (*)",
+        )
+        if path:
+            self.import_transcript_file(path)
+
+    def _read_transcript(self, path: str | Path) -> list[CaptionSegment]:
+        words = QSettings().value(
+            "transcription/max_caption_words", DEFAULT_MAX_CAPTION_WORDS, type=int
+        )
+        return transcript.load(path, max_words=int(words))
+
+    def import_transcript_file(self, path: str) -> None:
+        """Take a transcript made elsewhere as the captions. Undo brings back the
+        ones that were there."""
+        name = os.path.basename(path)
+        try:
+            segments = self._read_transcript(path)
+        except (OSError, UnreadableCaptions) as err:
+            self.toast.say_error(f"{name} could not be read as a transcript: {err}")
+            return
+        self.caption_panel.commit_active_editor()
+        replaced = bool(self.project.segments)
+        self.set_caption_segments(segments)
+        self.project.is_dirty = True
+        self._on_position_changed(self.player.media_player.position())
+        self.toast.say(
+            f"Imported {len(segments)} captions from {name}.",
+            action=("Undo", self._undo_project) if replaced else None,
+        )
+
+    def _offer_transcript_beside(self, video: str) -> None:
+        """Say so when the video's transcript is in its folder already."""
+        found = transcript.beside(video)
+        if found is None:
+            return
+        try:
+            self._read_transcript(found)
+        except (OSError, UnreadableCaptions):
+            return  # some other file with the video's name
+
+        def take() -> None:
+            if self.project.video_path == video:
+                self.import_transcript_file(str(found))
+
+        self.toast.say(
+            f"There is a transcript beside the video: {found.name}",
+            action=("Import", take),
+            duration_ms=20000,
+        )
+
     def _on_import_review(self) -> None:
         self.caption_panel.commit_active_editor()
         path, _ = QFileDialog.getOpenFileName(
@@ -2012,6 +2071,8 @@ class MainWindow(QMainWindow):
             press(self.save_btn),
         )
         file_menu.addSeparator()
+        add(file_menu, "import_transcript", self._on_import_transcript)
+        file_menu.addSeparator()
         review = self.review_btn
 
         def with_captions(run):
@@ -2456,7 +2517,9 @@ class MainWindow(QMainWindow):
         )
         if plan.kind == "ask":
             self.toast.say(
-                transcribe_range.ask_text(plan.duration_ms), duration_ms=20000
+                transcribe_range.ask_text(plan.duration_ms),
+                action=("Import transcript…", self._on_import_transcript),
+                duration_ms=20000,
             )
             return
 
@@ -2639,11 +2702,21 @@ class MainWindow(QMainWindow):
             event.acceptProposedAction()
 
     def dropEvent(self, event: QDropEvent) -> None:
-        for url in event.mimeData().urls():
-            file_path = url.toLocalFile()
-            if file_path and os.path.exists(file_path):
-                self.load_video(file_path)
-                break
+        self.open_dropped([url.toLocalFile() for url in event.mimeData().urls()])
+
+    def open_dropped(self, paths: list[str]) -> None:
+        """A video, a transcript for the video that is open, or one of each."""
+        there = [p for p in paths if p and os.path.exists(p)]
+        transcripts = [p for p in there if p.lower().endswith(transcript.SUFFIXES)]
+        video = next((p for p in there if p not in transcripts), None)
+        if video:
+            self.load_video(video)
+            if self.project.video_path != video:
+                return  # the person kept the one that was open
+        if transcripts and self.project.video_path:
+            self.import_transcript_file(transcripts[0])
+        elif transcripts:
+            self._say_what_is_missing()
 
     def open_file_dialog(self) -> None:
         file_path, _ = QFileDialog.getOpenFileName(
@@ -2696,6 +2769,8 @@ class MainWindow(QMainWindow):
                 "read, so none are shown. Saving will not replace that file, "
                 f"{self.project.unreadable.name}: it is kept under another name."
             )
+        elif not self.project.segments:
+            self._offer_transcript_beside(file_path)
 
     def _show_video(self, file_path: str) -> None:
         self.status.showMessage(f"Loading video: {os.path.basename(file_path)}...")

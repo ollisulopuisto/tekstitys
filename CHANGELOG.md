@@ -9,6 +9,13 @@ and this project adheres to [Calendar Versioning](https://calver.org/) (`vYY.MM.
 
 ### Added
 
+- Import transcript… in the File menu: an SRT, WebVTT, Whisper or whisper.cpp file
+  becomes the captions, with the time of each word when the file has them. Nothing
+  is transcribed again. You can also drop the file on the window, and a transcript
+  with the video's name in the same folder is offered when the video opens. Undo
+  brings the old captions back.
+- `tekstitys import` does the same from the command line. It replaces captions that
+  are there only with `--replace`, and then keeps their style and trim.
 - Settings has a search field (⌘F). It opens the pane that has what you look for
   and marks it; ↓ and ↑ go to the next match.
 - Settings has a Video pane for the intro and outro clips and the logo, which go
@@ -24,6 +31,8 @@ and this project adheres to [Calendar Versioning](https://calver.org/) (`vYY.MM.
 
 ### Fixed
 
+- Running from source works again after Homebrew updates ffmpeg: a copy that does not
+  start is passed over, and `FFMPEG_PATH` and `FFPROBE_PATH` come first.
 - The field for words per caption was white in the dark appearance.
 
 ## [v26.12.28.1] - 2026-12-28

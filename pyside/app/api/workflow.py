@@ -10,7 +10,9 @@ from typing import Any
 from PySide6.QtCore import QCoreApplication
 
 from app.core_client import CoreClient
+from app.models import transcript
 from app.models.captions import (
+    DEFAULT_MAX_CAPTION_WORDS,
     STYLE_PRESETS,
     CaptionSegment,
     CaptionStyle,
@@ -310,6 +312,17 @@ def save_captions(captions: CaptionsFile, path_or_video: str | Path) -> Path:
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(captions.to_json_str(), encoding="utf-8")
     return target
+
+
+def import_transcript(
+    path: str | Path,
+    offset_ms: int = 0,
+    max_words: int = DEFAULT_MAX_CAPTION_WORDS,
+) -> CaptionsFile:
+    """Captions from a transcript made elsewhere: SRT, WebVTT, Whisper's or
+    whisper.cpp's JSON, or a .capslap.json. `offset_ms` is added to every time."""
+    segments = transcript.load(Path(path).expanduser(), offset_ms, max_words)
+    return CaptionsFile(segments=segments)
 
 
 def edit_captions(

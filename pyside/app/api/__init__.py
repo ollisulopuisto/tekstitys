@@ -3,6 +3,7 @@
 from app.api.workflow import (
     CapSlapSession,
     edit_captions,
+    import_transcript,
     load_captions,
     save_captions,
 )
@@ -12,4 +13,5 @@ __all__ = [
     "load_captions",
     "save_captions",
     "edit_captions",
+    "import_transcript",
 ]

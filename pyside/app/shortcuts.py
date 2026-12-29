@@ -37,6 +37,12 @@ COMMANDS: dict[str, Command] = {
             "Write the captions next to the video.",
         ),
         Command(
+            "import_transcript",
+            "Import transcript…",
+            None,
+            "Use an SRT, WebVTT or Whisper file instead of transcribing.",
+        ),
+        Command(
             "export_for_review",
             "Export for review…",
             None,

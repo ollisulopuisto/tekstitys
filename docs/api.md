@@ -81,6 +81,28 @@ uv run tekstitys transcribe video.mp4 \
 
 ---
 
+### 2b. Import a Transcript (`tekstitys import`)
+
+Use a transcript made elsewhere instead of transcribing:
+
+```bash
+uv run tekstitys import video.mp4 episode.srt --preset justified --json
+```
+
+Reads SRT, WebVTT, the JSON of Whisper (OpenAI's, MLX, faster-whisper, WhisperX) and
+whisper.cpp, and `.capslap.json`. Word times are kept when the file has them,
+otherwise the words of a caption are spread evenly over it.
+
+**Options:**
+- `--offset-ms <ms>`: Added to every time, for a video that starts elsewhere than the transcript. Negative moves captions earlier; what falls before the start is left out.
+- `--max-words <n>`: Longest caption in words (default: 6).
+- `--preset <preset>`: Apply a style preset.
+- `--replace`: Replace the captions there are. Their style, trim and clips stay. Without it, existing captions are an error.
+- `--out <path>`: Custom output path for the `.capslap.json` sidecar.
+- `--json`: Emit the result as JSON.
+
+---
+
 ### 3. Edit & Patch Captions (`tekstitys edit`)
 
 Manipulate caption sidecars non-destructively:
