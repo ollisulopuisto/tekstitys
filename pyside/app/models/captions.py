@@ -1,6 +1,6 @@
 import bisect
 import json
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field, fields, replace
 from pathlib import Path
 from typing import Any
 
@@ -775,6 +775,10 @@ _REPLACED_FONTS = {
 }
 
 
+# The edge around the played part of the progress bar (captions.rs has the same).
+PROGRESS_EDGE_COLOR = "#1a1a1a"
+
+
 @dataclass
 class CaptionStyle:
     template_id: str = "oneliner"
@@ -803,6 +807,48 @@ class CaptionStyle:
     # Where captions sit, as a percentage of the frame from the top. Saved with
     # the style, so a preset carries its position.
     anchor_pct: float = 75.0
+    # A bar that fills from the start of the render to its end: whether there is
+    # one, its height on the frame as a percentage from the top, and its colours.
+    progress_bar: bool = False
+    progress_y_pct: float = 95.0
+    progress_color: str = "#ffff00"
+    progress_track_color: str = "#8a8a8a"
+    # A text over the last seconds of the render; none when empty.
+    end_text: str = ""
+    end_text_seconds: float = 4.0
+    end_text_y_pct: float = 20.0
+
+    def with_extras_of(self, other: "CaptionStyle") -> "CaptionStyle":
+        """This style with the other's bar and end text, which are the clip's own
+        and not a matter of how its captions look."""
+        return replace(
+            self,
+            **{
+                f.name: getattr(other, f.name)
+                for f in fields(self)
+                if f.name.startswith(("progress_", "end_text"))
+            },
+        )
+
+    def end_params(self) -> dict[str, Any] | None:
+        """The end text as the renderer takes it."""
+        if not self.end_text.strip():
+            return None
+        return {
+            "text": self.end_text,
+            "seconds": float(self.end_text_seconds),
+            "yPct": float(self.end_text_y_pct),
+        }
+
+    def progress_params(self) -> dict[str, Any] | None:
+        """The bar as the renderer takes it."""
+        if not self.progress_bar:
+            return None
+        return {
+            "yPct": float(self.progress_y_pct),
+            "color": self.progress_color,
+            "trackColor": self.progress_track_color,
+        }
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -819,6 +865,13 @@ class CaptionStyle:
             "glowEffect": self.glow_effect,
             "justifyLines": self.justify_lines,
             "anchorPct": float(self.anchor_pct),
+            "progressBar": self.progress_bar,
+            "progressYPct": float(self.progress_y_pct),
+            "progressColor": self.progress_color,
+            "progressTrackColor": self.progress_track_color,
+            "endText": self.end_text,
+            "endTextSeconds": float(self.end_text_seconds),
+            "endTextYPct": float(self.end_text_y_pct),
         }
 
     @classmethod
@@ -839,6 +892,13 @@ class CaptionStyle:
             glow_effect=bool(d.get("glowEffect", True)),
             justify_lines=bool(d.get("justifyLines", False)),
             anchor_pct=_number(d.get("anchorPct", 75.0), -1000, 1000),
+            progress_bar=bool(d.get("progressBar", False)),
+            progress_y_pct=_number(d.get("progressYPct", 95.0), 0, 100),
+            progress_color=str(d.get("progressColor", "#ffff00")),
+            progress_track_color=str(d.get("progressTrackColor", "#8a8a8a")),
+            end_text=str(d.get("endText") or ""),
+            end_text_seconds=_number(d.get("endTextSeconds", 4.0), 0, 3600),
+            end_text_y_pct=_number(d.get("endTextYPct", 20.0), 0, 100),
         )
 
 

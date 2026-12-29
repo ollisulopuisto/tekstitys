@@ -189,6 +189,8 @@ class CapSlapSession:
             "segments": [s.to_dict() for s in captions.segments],
             "trimStartMs": trim.start_ms or 0,
             "trimEndMs": trim_end_ms,
+            "progressBar": style.progress_params(),
+            "endText": style.end_params(),
             "outputLabel": clip.name if clip else None,
             "exportFormats": export_formats,
             "cropStrategy": crop_strategy,
@@ -410,8 +412,7 @@ def edit_captions(
         if preset not in STYLE_PRESETS:
             valid = ", ".join(STYLE_PRESETS.keys())
             raise ValueError(f"Unknown preset '{preset}'. Available: {valid}")
-        base = STYLE_PRESETS[preset]
-        captions.style = CaptionStyle.from_dict(base.to_dict())
+        captions.style = STYLE_PRESETS[preset].with_extras_of(captions.style)
 
     if style_overrides:
         d = captions.style.to_dict()

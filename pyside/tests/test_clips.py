@@ -445,8 +445,12 @@ def lit(color):
     return color.red() > 180 and color.green() > 180 and color.blue() < 110
 
 
-def bar_at(video, seconds, y_pct):
-    """How far along the bar the picture is yellow, from 0 to 1."""
+def white(color):
+    return min(color.red(), color.green(), color.blue()) > 220
+
+
+def bar_at(video, seconds, y_pct, lit=lit):
+    """How far along the bar the picture is yellow (or `lit`), from 0 to 1."""
     with CapSlapSession() as session:
         frame = session.client.call(
             "extractFrame", {"videoPath": str(video), "timeMs": round(seconds * 1000)}
@@ -536,16 +540,14 @@ def test_the_end_text_shows_in_the_last_seconds_of_each_clip(captioned, capsys):
         captioned,
         *("--end-text", "WWWWWWWW"),
         *("--style-json", '{"endTextSeconds": 1, "endTextYPct": 20}'),
-        *("--clip", "Best", "2", "5"),
+        *("--clip", "Best", "1", "4"),
     )
     style = load_captions(captioned).style
     assert (style.end_text, style.end_text_seconds) == ("WWWWWWWW", 1)
-    # In the colour that bar_at looks for.
-    run(capsys, "edit", captioned, "--style-json", '{"textColor": "#ffff00"}')
     _, said = run(capsys, "render", captioned, "--clip", "Best")
     video = said["rendered"][0]["captionedVideo"]
-    assert bar_at(video, 1.5, 20) == 0
-    assert bar_at(video, 2.8, 20) > 0.05
+    assert bar_at(video, 1.5, 20, white) == 0
+    assert bar_at(video, 2.8, 20, white) > 0.05
 
     run(capsys, "edit", captioned, "--end-text", "")
     assert load_captions(captioned).style.end_params() is None

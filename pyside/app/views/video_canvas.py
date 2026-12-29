@@ -6,8 +6,10 @@ from PySide6.QtGui import (
     QBrush,
     QColor,
     QFont,
+    QFontMetricsF,
     QMouseEvent,
     QPainter,
+    QPainterPath,
     QPen,
     QPixmap,
     QRegion,
@@ -17,7 +19,7 @@ from PySide6.QtWidgets import QWidget
 
 from app import theme
 from app.fonts import init_app_fonts
-from app.models.captions import CaptionSegment, CaptionStyle
+from app.models.captions import PROGRESS_EDGE_COLOR, CaptionSegment, CaptionStyle
 
 
 def _accent(alpha: int) -> QColor:
@@ -123,6 +125,10 @@ class VideoCanvasWidget(QWidget):
         self._drag_ghost: tuple[QPixmap, float] | None = None
         # The logo the render lays over the video, and how (see watermark_rect).
         self.watermark: QPixmap | None = None
+        # How far into the clip the playhead is, 0 to 1, for the progress bar.
+        self.progress = 0.0
+        # What is left of the clip after the playhead, for the end text.
+        self.left_ms = 0
         self.watermark_style: dict = {}
         # Layout handed down by the renderer for the current playback position,
         # and the frame size it was computed for.
@@ -166,6 +172,103 @@ class VideoCanvasWidget(QWidget):
     def set_style(self, style: CaptionStyle) -> None:
         self.style = style
         self.update()
+
+    def set_progress(self, share: float, left_ms: int) -> None:
+        """Where the playhead is in the clip."""
+        had_end_text = self.shows_end_text()
+        self.progress = max(0.0, min(1.0, share))
+        self.left_ms = left_ms
+        if self.style.progress_bar or had_end_text != self.shows_end_text():
+            self.update()
+
+    def shows_end_text(self) -> bool:
+        return (
+            self.style.end_params() is not None
+            and 0 <= self.left_ms <= self.style.end_text_seconds * 1000
+        )
+
+    def _paint_end_text(self, painter: QPainter, canvas_rect: QRectF) -> None:
+        """The end text where the render has it (end_text_event in captions.rs)."""
+        style = self.style
+        # libass sizes a font by its whole height, Qt by its em.
+        font = QFont(style.font_name)
+        font.setPixelSize(1000)
+        metrics = QFontMetricsF(font)
+        area = canvas_rect.width() * canvas_rect.height()
+        high = style.font_size * math.sqrt(area / (608 * 1080))
+        font.setPixelSize(
+            max(1, round(high * 1000 / (metrics.ascent() + metrics.descent())))
+        )
+        metrics = QFontMetricsF(font)
+        lines: list[str] = []
+        for paragraph in style.end_text.strip().splitlines():
+            line = ""
+            for word in paragraph.split():
+                longer = f"{line} {word}".strip()
+                if line and metrics.horizontalAdvance(longer) > (
+                    canvas_rect.width() * 0.86
+                ):
+                    lines.append(line)
+                    longer = word
+                line = longer
+            lines.append(line)
+        top = canvas_rect.top() + canvas_rect.height() * style.end_text_y_pct / 100
+        top -= high * len(lines) / 2
+        path = QPainterPath()
+        path.setFillRule(Qt.FillRule.WindingFill)  # strokes overlap in some fonts
+        for i, line in enumerate(lines):
+            path.addText(
+                canvas_rect.center().x() - metrics.horizontalAdvance(line) / 2,
+                top + high * i + metrics.ascent(),
+                font,
+                line,
+            )
+        painter.save()
+        painter.setClipRect(canvas_rect)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        if style.background_box:
+            pad = high * 0.22
+            painter.fillRect(
+                path.boundingRect().adjusted(-pad, -pad, pad, pad),
+                QColor(style.outline_color),
+            )
+        elif style.outline_width > 0:
+            edge = 2 * style.outline_width * canvas_rect.height() / 1920
+            painter.strokePath(
+                path,
+                QPen(
+                    QColor(style.outline_color),
+                    edge,
+                    Qt.PenStyle.SolidLine,
+                    Qt.PenCapStyle.RoundCap,
+                    Qt.PenJoinStyle.RoundJoin,
+                ),
+            )
+        painter.fillPath(path, QColor(style.text_color))
+        painter.restore()
+
+    def _paint_progress_bar(self, painter: QPainter, canvas_rect: QRectF) -> None:
+        """The bar where the render has it (progress_bar_events in captions.rs)."""
+        unit = min(canvas_rect.width(), canvas_rect.height()) / 1080
+        left = canvas_rect.left() + canvas_rect.width() * 0.07
+        long = canvas_rect.width() * 0.86
+        middle = canvas_rect.top() + (
+            canvas_rect.height() * self.style.progress_y_pct / 100
+        )
+
+        def bar(width: float, thick: float) -> QRectF:
+            high = max(1.0, thick * unit)
+            top = max(canvas_rect.top(), middle - high / 2)
+            return QRectF(left, min(top, canvas_rect.bottom() - high), width, high)
+
+        painter.fillRect(bar(long, 8), QColor(self.style.progress_track_color))
+        if self.progress > 0:
+            edge = 2 * unit
+            played = bar(long * self.progress, 16)
+            painter.fillRect(
+                played.adjusted(-edge, -edge, edge, edge), QColor(PROGRESS_EDGE_COLOR)
+            )
+            painter.fillRect(played, QColor(self.style.progress_color))
 
     def set_crop_fill(self, on: bool) -> None:
         """Draw the video cropped to the export canvas instead of fitted whole."""
@@ -488,6 +591,11 @@ class VideoCanvasWidget(QWidget):
                 self._scaled_layer(ghost, canvas_rect),
             )
             painter.restore()
+
+        if self.style.progress_bar:
+            self._paint_progress_bar(painter, canvas_rect)
+        if self.shows_end_text():
+            self._paint_end_text(painter, canvas_rect)
 
         # 6. The logo, over the captions as in the render.
         if self.watermark is not None:

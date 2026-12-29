@@ -18,8 +18,15 @@
 ## Done, not released
 - **Transcripts made elsewhere:** SRT, WebVTT, Whisper and whisper.cpp JSON, in the app and with `tekstitys import`.
 - **Several clips from one video:** tabs in the app, `edit --clip` and `render --all-clips` on the command line. A project file has a `clips` list beside `trimStartMs` and `trimEndMs`, which hold the open clip's range for older versions.
+- **Progress bar and Schibsted Grotesk:** a bar over each render, from its start to its end, on or off with the caption style; and Vikasietotila's headline font.
+- **End text:** a text over the last seconds of each render, set with the caption style.
+- **Fonts by their menu name:** a font whose menu name libass does not know was burned in Helvetica (`libass_name`).
 
 ## Open
+- `render-alpha` draws no progress bar and no end text.
+- The window texts of clips, transcript import, progress bar and end text wait for Olli's review.
+- The glow around the letters shows in the preview but is not sent to the video render (`glowEffect` is missing from both the window's and the API's `burn` call).
+- Suggested for Vikasietotila, not decided: a style with captions flush left and in lower case, and a saved place for them.
 - An older version of the app opens a project with clips, but saving there drops the list of clips. The open clip's trim stays.
 - The caption style, caption positions and the thumbnail are the video's, not each clip's.
 - Clips have not been tried with a real hour-long episode video, only with a generated one.

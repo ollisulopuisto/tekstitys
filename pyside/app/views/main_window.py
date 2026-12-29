@@ -1364,6 +1364,12 @@ class MainWindow(QMainWindow):
 
     def _on_position_changed(self, pos_ms: int) -> None:
         self.timeline.set_position(pos_ms)
+        line = self.timeline
+        self.player.canvas.set_progress(
+            (pos_ms - line.trim_start_ms)
+            / max(1, line.trim_end_ms - line.trim_start_ms),
+            line.trim_end_ms - pos_ms,
+        )
         cue = self._cue_for_position(pos_ms)
         self.overlay.set_layout_cue(cue, self._canvas_frame_size())
         self._sync_caption_layer(cue)
@@ -2040,6 +2046,8 @@ class MainWindow(QMainWindow):
             "inputVideo": str(Path(source_file).resolve()),
             "segments": [s.to_dict() for s in self.project.segments],
             "exportFormats": [export_fmt],
+            "progressBar": self.project.style.progress_params(),
+            "endText": self.project.style.end_params(),
             "cropStrategy": self._crop_mode(),
             "proofShortSide": self.proof_combo.currentData() or None,
             "introVideo": render_settings.bumper_path("intro") or None,

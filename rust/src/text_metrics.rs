@@ -214,6 +214,29 @@ fn normalize_name(name: &str) -> String {
         .collect()
 }
 
+/// The name to burn a bundled font with. libass finds a font by its family or its
+/// full name (1, 4) but not by its typographic family (16), and then draws in
+/// another font without a word. A name of no bundled font comes back as it is.
+pub fn libass_name(family: &str) -> String {
+    let full_name = || {
+        let data = std::fs::read(find_font_file(family)?).ok()?;
+        let face = ttf_parser::Face::parse(&data, 0).ok()?;
+        let names: Vec<_> = face.names().into_iter().collect();
+        let named = |id| {
+            names
+                .iter()
+                .filter(move |n| n.name_id == id)
+                .filter_map(|n| n.to_string())
+        };
+        if named(1).chain(named(4)).any(|n| n == family) {
+            return None;
+        }
+        let full = named(4).next();
+        full
+    };
+    full_name().unwrap_or_else(|| family.into())
+}
+
 type MetricsCache = HashMap<String, Option<&'static FontMetrics>>;
 
 /// Metrics for a font family, loaded once per process.

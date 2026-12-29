@@ -104,3 +104,7 @@ playfair-display-v40-latin-700.ttf
 raleway-v37-latin-900.ttf
   Copyright 2010 The Raleway Project Authors (impallari@gmail.com), with Reserved Font Name "Raleway".
   Licence: OFL-1.1.txt
+
+SchibstedGrotesk ExtraBold.ttf
+  Copyright 2023 The Schibsted-Grotesk Project Authors (https://github.com/schibsted/schibsted-grotesk)
+  Licence: OFL-1.1.txt

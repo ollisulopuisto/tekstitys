@@ -45,6 +45,8 @@ def test_every_button_always_on_screen_is_soft(window):
     outlined = []
     colour_samples = {window.caption_panel.btn_text_color}
     colour_samples.add(window.caption_panel.btn_hi_color)
+    colour_samples.add(window.caption_panel.btn_progress_color)
+    colour_samples.add(window.caption_panel.btn_track_color)
     for button in window.centralWidget().findChildren(QAbstractButton):
         if not isinstance(button, (QPushButton, QToolButton)):
             continue

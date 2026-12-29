@@ -16,6 +16,17 @@ and this project adheres to [Calendar Versioning](https://calver.org/) (`vYY.MM.
 - The command line marks clips (`tekstitys edit --clip NAME START END`, or `--clips`
   with a CSV) and renders them (`render --clip NAME`, `render --all-clips`). `info`
   lists them.
+- A progress bar, in the Style tab: it fills from the start of the clip to its end,
+  and shows in the preview as in the render. Its place and colours can be chosen, and
+  they are saved with the style. From the command line: `tekstitys edit --progress-bar`.
+- An end text, in the Style tab: it shows over the last seconds of the clip, in the
+  captions' font and colours. How long it shows and where can be chosen. From the
+  command line: `tekstitys edit --end-text "…"`.
+- Montserrat, Poppins, Raleway, Fredoka and Merriweather are now burned into the
+  video in their own letters. Chosen from the font menu, they came out in Helvetica.
+- Proofreading works in an app run from source on a Mac with Homebrew's Voikko. It
+  said that Finnish proofreading was unavailable.
+- The font Schibsted Grotesk, the headline font of Vikasietotila.
 - Import transcript… in the File menu: an SRT, WebVTT, Whisper or whisper.cpp file
   becomes the captions, with the time of each word when the file has them. Nothing
   is transcribed again. You can also drop the file on the window, and a transcript

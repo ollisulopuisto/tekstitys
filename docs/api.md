@@ -123,6 +123,8 @@ uv run tekstitys edit video.mp4 \
 **Options:**
 - `--preset <preset>`: Apply style preset.
 - `--style-json <json>`: JSON dictionary of custom style field overrides (`{"fontSize": 70, "textColor": "#00ff00"}`).
+- `--progress-bar` / `--no-progress-bar`: A bar that fills from the start of each render to its end. In `--style-json`, `progressYPct` (0 is the top, 100 the bottom), `progressColor` and `progressTrackColor` set its place and colours.
+- `--end-text <text>`: A text over the last seconds of each render, in the captions' font and colours. An empty text removes it. In `--style-json`, `endTextSeconds` and `endTextYPct` (its middle; 0 is the top, 100 the bottom) set its length and place.
 - `--position <pct>`: Anchor position percentage from top of frame (0.0 to 100.0).
 - `--clean-syllables`: Apply syllable re-gluing pass.
 - `--clean-orphans`: Apply orphan prevention pass.

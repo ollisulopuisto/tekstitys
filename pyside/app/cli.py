@@ -244,6 +244,14 @@ def cmd_edit(args: argparse.Namespace) -> int:
             except json.JSONDecodeError as e:
                 raise ValueError(f"Invalid --style-json: {e}")
 
+        if args.progress_bar is not None:
+            style_overrides = {
+                **(style_overrides or {}),
+                "progressBar": args.progress_bar,
+            }
+        if args.end_text is not None:
+            style_overrides = {**(style_overrides or {}), "endText": args.end_text}
+
         text_replacements = None
         if args.replace:
             text_replacements = {}
@@ -691,6 +699,20 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_edit.add_argument(
         "--style-json", help="JSON dictionary of style overrides to apply"
+    )
+    p_edit.add_argument(
+        "--progress-bar",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help="A bar that fills from the start of each render to its end. Its place "
+        "and colours are progressYPct, progressColor and progressTrackColor in "
+        "--style-json",
+    )
+    p_edit.add_argument(
+        "--end-text",
+        metavar="TEXT",
+        help="A text over the last seconds of each render; an empty one removes it. "
+        "Its length and place are endTextSeconds and endTextYPct in --style-json",
     )
     p_edit.add_argument(
         "--position",

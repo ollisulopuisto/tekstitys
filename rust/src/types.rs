@@ -194,6 +194,12 @@ pub struct BurnCaptionsParams {
     #[serde(default)]
     pub output_label: Option<String>,
     pub export_formats: Vec<String>, // List of aspect ratios to export
+    /// A bar that fills from the start of what is rendered to its end.
+    #[serde(default)]
+    pub progress_bar: Option<ProgressBarParams>,
+    /// A text over the last seconds of what is rendered.
+    #[serde(default)]
+    pub end_text: Option<EndTextParams>,
     /// Also write a smaller proof copy whose short side is this many pixels (e.g. 720),
     /// from the same encode. None or 0: no proof copy.
     #[serde(default)]
@@ -243,6 +249,22 @@ pub struct BurnCaptionsParams {
     /// the user placed them by hand.
     #[serde(default)]
     pub blocked_bands: Vec<(f32, f32)>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct ProgressBarParams {
+    pub y_pct: f32,          // Its middle, as a percentage of the frame from the top
+    pub color: String,       // The part that has been played
+    pub track_color: String, // The whole way
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct EndTextParams {
+    pub text: String,
+    pub seconds: f64,
+    pub y_pct: f32, // Its middle, as a percentage of the frame from the top
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
