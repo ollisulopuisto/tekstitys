@@ -13,8 +13,7 @@ Kirjaston ja sanaston loytaminen:
 import ctypes as C
 import ctypes.util
 import os
-import sys
-from typing import Dict, Iterator, List, Optional
+from typing import Dict, Iterator, List
 
 from .voikko_gc import (VOIKKO_OPT_ACCEPT_UNFINISHED_PARAGRAPHS_IN_GC,
                         _resolve_libfile, discover_dict_path,
@@ -195,6 +194,12 @@ class NativeVoikko:
             i += 1
         self._L.voikko_free_mor_analysis(arr)
         return out
+
+    def native_handle(self):
+        """Palauta (handle, library) -pari lainaamista varten, tai None suljetulle."""
+        if getattr(self, '_h', None):
+            return (self._h, self._L)
+        return None
 
     def terminate(self):
         if getattr(self, '_h', None):

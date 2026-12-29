@@ -13,6 +13,11 @@ def main(argv=None):
     p.add_argument('--json', action='store_true', help='tulosta JSON')
     p.add_argument('--serve', action='store_true', help='käynnistä paikallinen HTTP-rajapinta (vain loopback)')
     p.add_argument('--port', type=int, default=8377, help='rajapinnan portti (oletus 8377)')
+    p.add_argument('--token-stdin', action='store_true',
+                   help='sovelluksen sisäinen palvelu: lue kertakäyttöinen tunnus stdinistä '
+                        '(ei tunnustiedostoa); ensimmäinen stdout-rivi on JSON {"punakyna": "ready", "port": N}')
+    p.add_argument('--exit-with-parent', action='store_true',
+                   help='sammu, kun stdin sulkeutuu (käynnistänyt sovellus lopetti tai kaatui)')
     p.add_argument('--no-rules', action='store_true', help='vain oikeinkirjoitus')
     p.add_argument('--parser', action='store_true',
                    help='kokeellinen jäsentävä taso (vaatii stanza+fin_tdt, raskas)')
@@ -58,7 +63,13 @@ def main(argv=None):
         return 0
     if args.serve:
         from .api import serve
-        serve(port=args.port, style_profile=style)
+        token = None
+        if args.token_stdin:
+            token = sys.stdin.readline().strip()
+            if not token:
+                p.error('--token-stdin: stdin ei antanut tunnusta')
+        serve(port=args.port, style_profile=style, token=token,
+              exit_with_parent=args.exit_with_parent)
         return 0
     text = open(args.file, encoding='utf-8').read() if args.file else sys.stdin.read()
     suggs = check_text(text, use_rules=not args.no_rules,

@@ -1,6 +1,6 @@
 import bisect
 import json
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields, replace
 from pathlib import Path
 from typing import Any
 
@@ -775,6 +775,10 @@ _REPLACED_FONTS = {
 }
 
 
+# The edge around the played part of the progress bar (captions.rs has the same).
+PROGRESS_EDGE_COLOR = "#1a1a1a"
+
+
 @dataclass
 class CaptionStyle:
     template_id: str = "oneliner"
@@ -803,6 +807,48 @@ class CaptionStyle:
     # Where captions sit, as a percentage of the frame from the top. Saved with
     # the style, so a preset carries its position.
     anchor_pct: float = 75.0
+    # A bar that fills from the start of the render to its end: whether there is
+    # one, its height on the frame as a percentage from the top, and its colours.
+    progress_bar: bool = False
+    progress_y_pct: float = 95.0
+    progress_color: str = "#ffff00"
+    progress_track_color: str = "#8a8a8a"
+    # A text over the last seconds of the render; none when empty.
+    end_text: str = ""
+    end_text_seconds: float = 4.0
+    end_text_y_pct: float = 20.0
+
+    def with_extras_of(self, other: "CaptionStyle") -> "CaptionStyle":
+        """This style with the other's bar and end text, which are the clip's own
+        and not a matter of how its captions look."""
+        return replace(
+            self,
+            **{
+                f.name: getattr(other, f.name)
+                for f in fields(self)
+                if f.name.startswith(("progress_", "end_text"))
+            },
+        )
+
+    def end_params(self) -> dict[str, Any] | None:
+        """The end text as the renderer takes it."""
+        if not self.end_text.strip():
+            return None
+        return {
+            "text": self.end_text,
+            "seconds": float(self.end_text_seconds),
+            "yPct": float(self.end_text_y_pct),
+        }
+
+    def progress_params(self) -> dict[str, Any] | None:
+        """The bar as the renderer takes it."""
+        if not self.progress_bar:
+            return None
+        return {
+            "yPct": float(self.progress_y_pct),
+            "color": self.progress_color,
+            "trackColor": self.progress_track_color,
+        }
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -819,6 +865,13 @@ class CaptionStyle:
             "glowEffect": self.glow_effect,
             "justifyLines": self.justify_lines,
             "anchorPct": float(self.anchor_pct),
+            "progressBar": self.progress_bar,
+            "progressYPct": float(self.progress_y_pct),
+            "progressColor": self.progress_color,
+            "progressTrackColor": self.progress_track_color,
+            "endText": self.end_text,
+            "endTextSeconds": float(self.end_text_seconds),
+            "endTextYPct": float(self.end_text_y_pct),
         }
 
     @classmethod
@@ -839,6 +892,13 @@ class CaptionStyle:
             glow_effect=bool(d.get("glowEffect", True)),
             justify_lines=bool(d.get("justifyLines", False)),
             anchor_pct=_number(d.get("anchorPct", 75.0), -1000, 1000),
+            progress_bar=bool(d.get("progressBar", False)),
+            progress_y_pct=_number(d.get("progressYPct", 95.0), 0, 100),
+            progress_color=str(d.get("progressColor", "#ffff00")),
+            progress_track_color=str(d.get("progressTrackColor", "#8a8a8a")),
+            end_text=str(d.get("endText") or ""),
+            end_text_seconds=_number(d.get("endTextSeconds", 4.0), 0, 3600),
+            end_text_y_pct=_number(d.get("endTextYPct", 20.0), 0, 100),
         )
 
 
@@ -906,8 +966,83 @@ def _thumbnail(d: dict[str, Any]) -> dict[str, Any]:
     return kept
 
 
+@dataclass(frozen=True)
+class Clip:
+    """A stretch of the video with a name. Without times it is the whole video."""
+
+    name: str
+    start_ms: int | None = None
+    end_ms: int | None = None
+
+    def to_dict(self) -> dict[str, Any]:
+        times = {"startMs": self.start_ms, "endMs": self.end_ms}
+        return {
+            "name": self.name,
+            **{k: v for k, v in times.items() if v is not None},
+        }
+
+    @classmethod
+    def from_dict(cls, d: dict[str, Any]) -> "Clip":
+        times = (d.get("startMs"), d.get("endMs"))
+        return cls(
+            _text(d.get("name")), *(None if t is None else _ms(t) for t in times)
+        )
+
+
+class _Clips:
+    """The clips of a project. The trim is the open clip's range; the list has it
+    as it was when the clip was opened, and `clip_list` as it is now.
+
+    No clips: the project is one video with its trim, as before there were any."""
+
+    trim_start_ms: int | None
+    trim_end_ms: int | None
+    clips: list[Clip]
+    active_clip: int
+
+    def clip_list(self) -> list[Clip]:
+        return [
+            replace(clip, start_ms=self.trim_start_ms, end_ms=self.trim_end_ms)
+            if index == self.active_clip
+            else clip
+            for index, clip in enumerate(self.clips)
+        ]
+
+    def open_clips(self, clips: list[Clip], index: int) -> None:
+        self.clips = clips
+        self.active_clip = max(0, min(index, len(clips) - 1))
+        now = clips[self.active_clip] if clips else Clip("")
+        self.trim_start_ms, self.trim_end_ms = now.start_ms, now.end_ms
+
+    def select_clip(self, index: int) -> None:
+        self.open_clips(self.clip_list(), index)
+
+    def add_clip(self, start_ms: int, end_ms: int, name: str = "") -> None:
+        """Add a clip and open it. A trim there was before any clips is one too."""
+        clips = self.clip_list()
+        if not clips and (self.trim_start_ms, self.trim_end_ms) != (None, None):
+            clips = [Clip("Clip 1", self.trim_start_ms, self.trim_end_ms)]
+        taken = {clip.name for clip in clips}
+        number = len(clips) + 1
+        while not name or name in taken:
+            name = f"Clip {number}"
+            number += 1
+        self.open_clips([*clips, Clip(name, start_ms, end_ms)], len(clips))
+
+    def remove_clip(self, index: int) -> None:
+        clips = self.clip_list()
+        del clips[index]
+        now = self.active_clip
+        self.open_clips(clips, now - 1 if index < now else now)
+
+    def rename_clip(self, index: int, name: str) -> None:
+        clips = self.clip_list()
+        clips[index] = replace(clips[index], name=name)
+        self.clips = clips
+
+
 @dataclass
-class CaptionsFile:
+class CaptionsFile(_Clips):
     segments: list[CaptionSegment] = field(default_factory=list)
     position_overrides: list[PositionOverride] = field(default_factory=list)
     style: CaptionStyle = field(default_factory=CaptionStyle)
@@ -915,6 +1050,8 @@ class CaptionsFile:
     trim_end_ms: int | None = None
     # The thumbnail: {"timeMs": the frame chosen, "title": the headline}.
     thumbnail: dict[str, Any] = field(default_factory=dict)
+    clips: list[Clip] = field(default_factory=list)
+    active_clip: int = 0
 
     def to_dict(self) -> dict[str, Any]:
         data = {
@@ -928,6 +1065,9 @@ class CaptionsFile:
             data["trimEndMs"] = self.trim_end_ms
         if self.thumbnail:
             data["thumbnail"] = self.thumbnail
+        if self.clips:
+            data["clips"] = [clip.to_dict() for clip in self.clip_list()]
+            data["activeClip"] = self.active_clip
         return data
 
     @classmethod
@@ -947,17 +1087,22 @@ class CaptionsFile:
         overrides = [PositionOverride.from_dict(o) for o in overrides_raw]
         style_raw = d.get("style", {})
         style = CaptionStyle.from_dict(style_raw) if style_raw else CaptionStyle()
+        clips = [Clip.from_dict(c) for c in d.get("clips") or []]
+        active = int(_number(d.get("activeClip") or 0, 0, max(0, len(clips) - 1)))
+        trim = Clip.from_dict(
+            {"startMs": d.get("trimStartMs"), "endMs": d.get("trimEndMs")}
+        )
+        if clips and trim == Clip(""):
+            trim = clips[active]
         return cls(
             segments=segments,
             position_overrides=overrides,
             style=style,
-            trim_start_ms=(
-                _ms(d["trimStartMs"]) if d.get("trimStartMs") is not None else None
-            ),
-            trim_end_ms=(
-                _ms(d["trimEndMs"]) if d.get("trimEndMs") is not None else None
-            ),
+            trim_start_ms=trim.start_ms,
+            trim_end_ms=trim.end_ms,
             thumbnail=_thumbnail(d.get("thumbnail") or {}),
+            clips=clips,
+            active_clip=active,
         )
 
     @classmethod
@@ -975,7 +1120,7 @@ class CaptionsFile:
 
 
 @dataclass
-class ProjectState:
+class ProjectState(_Clips):
     video: VideoMetadata | None = None
     sidecar_path: str | None = None
     segments: list[CaptionSegment] = field(default_factory=list)
@@ -985,6 +1130,8 @@ class ProjectState:
     trim_start_ms: int | None = None
     trim_end_ms: int | None = None
     thumbnail: dict[str, Any] = field(default_factory=dict)
+    clips: list[Clip] = field(default_factory=list)
+    active_clip: int = 0
     # A captions file that is there but could not be read. Saving over it keeps
     # it under another name first.
     unreadable: Path | None = field(default=None, compare=False)
@@ -1015,6 +1162,8 @@ class ProjectState:
         self.unreadable = None
         self.trim_start_ms = None
         self.trim_end_ms = None
+        self.clips = []
+        self.active_clip = 0
         self.is_dirty = False
 
     def get_active_segment(self, timestamp_ms: int) -> CaptionSegment | None:
@@ -1119,6 +1268,8 @@ class ProjectState:
         self.trim_start_ms = cf.trim_start_ms
         self.trim_end_ms = cf.trim_end_ms
         self.thumbnail = cf.thumbnail
+        self.clips = cf.clips
+        self.active_clip = cf.active_clip
         self.unreadable = None
         self.is_dirty = False
         return True
@@ -1139,6 +1290,8 @@ class ProjectState:
                 trim_start_ms=self.trim_start_ms,
                 trim_end_ms=self.trim_end_ms,
                 thumbnail=self.thumbnail,
+                clips=self.clips,
+                active_clip=self.active_clip,
             )
             files.replace(target, cf.to_json_str(), self.unreadable == target)
             self.unreadable = None

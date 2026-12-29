@@ -37,6 +37,12 @@ COMMANDS: dict[str, Command] = {
             "Write the captions next to the video.",
         ),
         Command(
+            "import_transcript",
+            "Import transcript…",
+            None,
+            "Use an SRT, WebVTT or Whisper file instead of transcribing.",
+        ),
+        Command(
             "export_for_review",
             "Export for review…",
             None,
@@ -155,6 +161,26 @@ COMMANDS: dict[str, Command] = {
             None,
             "The video ends at the playhead.",
             plain_key="O",
+        ),
+        Command(
+            "new_clip",
+            "New clip",
+            None,
+            "Mark another clip of the same video, from the playhead on.",
+        ),
+        Command("next_clip", "Next clip", None, "Open the next clip's tab."),
+        Command("rename_clip", "Rename clip…", None, "Give the open clip a name."),
+        Command(
+            "remove_clip",
+            "Remove clip",
+            None,
+            "Forget the open clip, but keep its captions.",
+        ),
+        Command(
+            "render_all_clips",
+            "Render all clips",
+            None,
+            "Make a video file of each clip, one after another.",
         ),
         Command(
             "output_settings",

@@ -144,6 +144,8 @@ NOT_COMMANDS = {
         "btn_font",
         "btn_text_color",
         "btn_hi_color",
+        "btn_progress_color",
+        "btn_track_color",
         "btn_orukeet_settings",
     },
     "thumbnail_panel": {"capture_btn", "save_btn", "suggest_btn"},

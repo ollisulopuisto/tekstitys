@@ -54,6 +54,21 @@ fn unique_output_path(path: &str) -> String {
     path.to_string()
 }
 
+/// The start of an export's name: the video's, and the clip's when it has one, with
+/// only letters, digits and dashes of it, so that it names a file and nothing else.
+fn output_base(input_path: &str, label: Option<&str>) -> String {
+    let words: Vec<&str> = label
+        .unwrap_or("")
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|word| !word.is_empty())
+        .collect();
+    let name: String = words.join("-").chars().take(60).collect();
+    if name.is_empty() {
+        return input_path.to_string();
+    }
+    format!("{input_path}_{name}")
+}
+
 pub struct ExtractAndTranscribeParams<'a> {
     pub id: &'a str,
     pub input_video: &'a str,
@@ -230,6 +245,9 @@ pub async fn burn_captions_with_segments(
             (trim_end_at_ms - trim_start_ms) as f64 / 1000.0,
             params.proof_short_side.filter(|&side| side > 0),
             &bumpers,
+            params.output_label.as_deref(),
+            params.progress_bar.as_ref(),
+            params.end_text.as_ref(),
             &mut emit,
         )
         .await
@@ -296,6 +314,9 @@ pub async fn generate_captions_single_pass(
             probe_result.duration.unwrap_or(0.0),
             None, // the one-shot generate path makes no proof copy
             &Bumpers::default(),
+            None,
+            None,
+            None,
             &mut emit,
         )
         .await?;
@@ -1504,6 +1525,9 @@ async fn optimized_multi_format_encode(
     output_duration_seconds: f64,
     proof_short_side: Option<u32>,
     bumpers: &Bumpers,
+    output_label: Option<&str>,
+    progress_bar: Option<&crate::types::ProgressBarParams>,
+    end_text: Option<&crate::types::EndTextParams>,
     emit: &mut impl FnMut(RpcEvent),
 ) -> Result<Vec<CaptionedVideoResult>> {
     // Fail fast if libass is not available (required for burning subtitles)
@@ -1523,10 +1547,12 @@ async fn optimized_multi_format_encode(
         ),
     });
 
-    let input_path = std::path::Path::new(input_video)
-        .with_extension("")
-        .to_string_lossy()
-        .to_string();
+    let input_path = output_base(
+        &std::path::Path::new(input_video)
+            .with_extension("")
+            .to_string_lossy(),
+        output_label,
+    );
 
     // Pre-generate shared ASS files for each format (avoiding redundant subtitle processing)
     let mut format_ass_files = Vec::new();
@@ -1583,6 +1609,14 @@ async fn optimized_multi_format_encode(
             blocked_bands,
             false,
         )?;
+        let duration_ms = (output_duration_seconds * 1000.0).round() as u64;
+        let mut ass_doc = ass_doc;
+        if let Some(bar) = progress_bar {
+            ass_doc += &progress_bar_events(target_w, target_h, bar, duration_ms);
+        }
+        if let Some(end) = end_text {
+            ass_doc += &end_text_event(target_w, target_h, end, duration_ms);
+        }
         emit(RpcEvent::Log {
             id: id.into(),
             message: format!("ASS document built for format: {}", format),
@@ -3552,10 +3586,11 @@ fn default_ass_style(
     };
 
     AssStyle {
-        font_name: font_name
-            .filter(|name| is_font_name(name))
-            .unwrap_or("Montserrat Black")
-            .into(),
+        font_name: crate::text_metrics::libass_name(
+            font_name
+                .filter(|name| is_font_name(name))
+                .unwrap_or("Montserrat Black"),
+        ),
         font_size: resolved_font_size,
         primary: primary.clone(),
         secondary: primary,
@@ -3576,6 +3611,66 @@ fn is_font_name(name: &str) -> bool {
         && name
             .chars()
             .all(|c| c.is_alphanumeric() || " -_.'&+()".contains(c))
+}
+
+/// Two drawings for a render's subtitles: a track across the frame, and over it a
+/// bar that grows along it for as long as the render lasts. libass draws it with the
+/// captions, so no filter is added. A drawing grows from its own corner, which `\pos`
+/// puts at the captions' left margin.
+fn progress_bar_events(
+    w: u32,
+    h: u32,
+    bar: &crate::types::ProgressBarParams,
+    duration_ms: u64,
+) -> String {
+    let left = horizontal_margin(w);
+    let long = w.saturating_sub(2 * left);
+    let unit = w.min(h) as f32 / 1080.0;
+    let middle = h as f32 * bar.y_pct.clamp(0.0, 100.0) / 100.0;
+    let end = cs_to_ass((duration_ms / 10) as i64);
+    let drawing = |thick: f32, color: &str, extra: &str| {
+        let high = (thick * unit).round().max(1.0);
+        let top = (middle - high / 2.0).clamp(0.0, h as f32 - high).round();
+        let color = bgr_from_aa_bgrr(&hex_to_ass_color(color)).to_uppercase();
+        format!(
+            "Dialogue: 0,0:00:00.00,{end},TikTok,,0,0,0,,{{\\an7\\pos({left},{top})\\1c&H{color}&\\1a&H00&\\shad0\\blur0{extra}\\p1}}m 0 0 l {long} 0 {long} {high} 0 {high}\n"
+        )
+    };
+    let grows = format!(
+        "\\bord{:.1}\\3c&H1A1A1A&\\3a&H00&\\fscx0\\t(0,{duration_ms},\\fscx100)",
+        2.0 * unit
+    );
+    drawing(8.0, &bar.track_color, "\\bord0") + &drawing(16.0, &bar.color, &grows)
+}
+
+/// A text over the last seconds of a render, in the captions' font, size and colours
+/// and as wide as they may be. It is shown as it was typed.
+fn end_text_event(
+    w: u32,
+    h: u32,
+    end: &crate::types::EndTextParams,
+    duration_ms: u64,
+) -> String {
+    let text = end.text.trim();
+    if text.is_empty() {
+        return String::new();
+    }
+    let text = text
+        .replace('\\', r"\\")
+        .replace('{', r"\{")
+        .replace('}', r"\}")
+        .replace("\r\n", "\n")
+        .replace(['\n', '\r'], r"\N");
+    let shown_ms = (end.seconds.max(0.0) * 1000.0).round() as u64;
+    let (x, y) = (
+        w / 2,
+        (h as f32 * end.y_pct.clamp(0.0, 100.0) / 100.0).round(),
+    );
+    format!(
+        "Dialogue: 1,{},{},TikTok,,0,0,0,,{{\\q1\\an5\\pos({x},{y})\\fad(200,0)}}{text}\n",
+        cs_to_ass((duration_ms.saturating_sub(shown_ms) / 10) as i64),
+        cs_to_ass((duration_ms / 10) as i64),
+    )
 }
 
 /// Convert hex color string (e.g., "#ffffff") to ASS color format (e.g., "&H00FFFFFF")
@@ -4172,6 +4267,55 @@ mod tests_proof_copy {
         with["outroVideo"] = serde_json::json!("/clips/outro.mp4");
         let with: BurnCaptionsParams = serde_json::from_value(with).unwrap();
         assert_eq!(with.outro_video.as_deref(), Some("/clips/outro.mp4"));
+    }
+
+    #[test]
+    fn the_progress_bar_runs_from_the_clips_start_to_its_end() {
+        let bar: crate::types::ProgressBarParams = serde_json::from_value(
+            serde_json::json!({"yPct": 50.0, "color": "#ffff00", "trackColor": "#8a8a8a"}),
+        )
+        .unwrap();
+        let events = progress_bar_events(1080, 1920, &bar, 61_500);
+        // A track the whole way, and over it the part that has been played.
+        let lines: Vec<&str> = events.lines().collect();
+        assert_eq!(lines.len(), 2);
+        assert!(lines.iter().all(|l| l.contains("0:00:00.00,0:01:01.50")));
+        assert!(!lines[0].contains(r"\t(") && lines[0].contains(r"\1c&H8A8A8A&"));
+        assert!(lines[1].contains(r"\fscx0\t(0,61500,\fscx100)"), "{}", lines[1]);
+        assert!(lines[1].contains(r"\1c&H00FFFF&"), "{}", lines[1]);
+        // As far from the sides as the captions, and centred on its height.
+        let side = horizontal_margin(1080);
+        assert!(lines[1].contains(&format!(r"\pos({side},952)")), "{}", lines[1]);
+    }
+
+    #[test]
+    fn the_end_text_is_there_for_the_last_seconds() {
+        let end = |text: &str, seconds: f64| -> crate::types::EndTextParams {
+            serde_json::from_value(
+                serde_json::json!({"text": text, "seconds": seconds, "yPct": 25.0}),
+            )
+            .unwrap()
+        };
+        let event = end_text_event(1080, 1920, &end("a {b}\nc", 4.0), 61_500);
+        assert_eq!(event.lines().count(), 1);
+        assert!(event.contains("0:00:57.50,0:01:01.50"), "{event}");
+        assert!(event.contains(r"\pos(540,480)"), "{event}");
+        // What is typed is text, not a command, and a line of its own stays one.
+        assert!(event.trim_end().ends_with(r"a \{b\}\Nc"), "{event}");
+        // In a clip shorter than that, from its start.
+        assert!(end_text_event(1080, 1920, &end("a", 90.0), 2_000).contains("0:00:00.00,0:00:02.00"));
+        assert_eq!(end_text_event(1080, 1920, &end("  ", 4.0), 2_000), "");
+    }
+
+    #[test]
+    fn a_clip_has_its_name_in_the_file_name() {
+        let base = |label| output_base("/v/talk", label);
+        assert_eq!(base(None), "/v/talk");
+        assert_eq!(base(Some("Clip 1")), "/v/talk_Clip-1");
+        // Nothing in a name may lead to another folder or an odd file.
+        assert_eq!(base(Some("../Hyv\u{e4}: alku/")), "/v/talk_Hyv\u{e4}-alku");
+        assert_eq!(base(Some(" ?/ ")), "/v/talk");
+        assert!(base(Some(&"\u{e4}".repeat(300))).len() < 200);
     }
 
     #[tokio::test]

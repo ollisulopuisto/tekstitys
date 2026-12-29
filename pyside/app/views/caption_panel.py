@@ -1,7 +1,7 @@
 import bisect
 from dataclasses import replace
 
-from PySide6.QtCore import QEvent, QPoint, QRect, QSettings, Qt, Signal
+from PySide6.QtCore import QEvent, QPoint, QRect, QSettings, QSignalBlocker, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QPainterPath, QPen
 from PySide6.QtWidgets import (
     QAbstractItemDelegate,
@@ -9,11 +9,13 @@ from PySide6.QtWidgets import (
     QCheckBox,
     QColorDialog,
     QComboBox,
+    QDoubleSpinBox,
     QGridLayout,
     QHBoxLayout,
     QHeaderView,
     QInputDialog,
     QLabel,
+    QLineEdit,
     QMenu,
     QPushButton,
     QSizePolicy,
@@ -762,6 +764,59 @@ class CaptionPanelWidget(QWidget):
         row_colors.addWidget(self.chk_glow)
         content_layout.addLayout(row_colors)
 
+        # A bar that fills while the clip plays, with a place and colours of its own
+        row_progress = QHBoxLayout()
+        self.chk_progress = QCheckBox("Progress bar")
+        self.chk_progress.setToolTip(
+            "A bar that fills from the start of the clip to its end"
+        )
+        self.chk_progress.toggled.connect(self._on_progress_toggled)
+        row_progress.addWidget(self.chk_progress)
+        self.btn_progress_color = QPushButton("Played")
+        self.btn_progress_color.clicked.connect(lambda: self._pick_color("progress"))
+        row_progress.addWidget(self.btn_progress_color)
+        self.btn_track_color = QPushButton("Unplayed")
+        self.btn_track_color.clicked.connect(lambda: self._pick_color("progress track"))
+        row_progress.addWidget(self.btn_track_color)
+        self.lbl_progress = QLabel()
+        self.slider_progress = QSlider(Qt.Orientation.Horizontal)
+        self.slider_progress.setAccessibleName("Progress bar position")
+        self.slider_progress.setToolTip("How far down the picture the bar is")
+        self.slider_progress.setRange(0, 100)
+        self.slider_progress.valueChanged.connect(self._on_progress_moved)
+        row_progress.addWidget(self.slider_progress, stretch=1)
+        row_progress.addWidget(self.lbl_progress)
+        content_layout.addLayout(row_progress)
+        self._show_progress_bar()
+
+        # A text over the clip's last seconds
+        row_end = QHBoxLayout()
+        row_end.addWidget(QLabel("End text:"))
+        self.txt_end = QLineEdit()
+        self.txt_end.setAccessibleName("End text")
+        self.txt_end.setToolTip("A text over the last seconds of the clip")
+        self.txt_end.textChanged.connect(self._on_end_text_changed)
+        row_end.addWidget(self.txt_end, stretch=1)
+        self.spin_end = QDoubleSpinBox()
+        self.spin_end.setAccessibleName("End text length")
+        self.spin_end.setToolTip("How long the end text shows")
+        self.spin_end.setRange(0.5, 60.0)
+        self.spin_end.setSingleStep(0.5)
+        self.spin_end.setDecimals(1)
+        self.spin_end.setSuffix(" s")
+        self.spin_end.valueChanged.connect(self._on_end_text_changed)
+        row_end.addWidget(self.spin_end)
+        self.slider_end = QSlider(Qt.Orientation.Horizontal)
+        self.slider_end.setAccessibleName("End text position")
+        self.slider_end.setToolTip("How far down the picture the end text is")
+        self.slider_end.setRange(0, 100)
+        self.slider_end.valueChanged.connect(self._on_end_text_changed)
+        row_end.addWidget(self.slider_end, stretch=1)
+        self.lbl_end = QLabel()
+        row_end.addWidget(self.lbl_end)
+        content_layout.addLayout(row_end)
+        self._show_end_text()
+
         style_layout.addWidget(self.style_content)
         self._update_color_buttons()
         self._update_safe_button_styles()
@@ -844,6 +899,14 @@ class CaptionPanelWidget(QWidget):
             self.btn_hi_color,
             f"background-color: {hc}; color: {theme.ink_on(hc)}; font-weight: 600; border-radius: {theme.px('sm')};",
         )
+        for button, color in (
+            (self.btn_progress_color, self.current_style.progress_color),
+            (self.btn_track_color, self.current_style.progress_track_color),
+        ):
+            theme.style(
+                button,
+                f"background-color: {color}; color: {theme.ink_on(color)}; font-weight: 600; border-radius: {theme.px('sm')};",
+            )
 
     def _rebuild_template_combo(self) -> None:
         prev_data = self.combo_template.currentData()
@@ -913,8 +976,7 @@ class CaptionPanelWidget(QWidget):
         if not tpl_id or tpl_id == "custom":
             return
         if tpl_id in STYLE_PRESETS:
-            preset = STYLE_PRESETS[tpl_id]
-            self.set_style(preset)
+            self.set_style(STYLE_PRESETS[tpl_id].with_extras_of(self.current_style))
         else:
             custom_preset = self.preset_manager.get_preset(tpl_id)
             if custom_preset:
@@ -981,21 +1043,66 @@ class CaptionPanelWidget(QWidget):
         self.current_style.glow_effect = checked
         self.style_changed.emit(self.current_style)
 
+    def _show_progress_bar(self) -> None:
+        """The bar's controls as the style has them; asleep while there is no bar."""
+        style = self.current_style
+        with QSignalBlocker(self.chk_progress), QSignalBlocker(self.slider_progress):
+            self.chk_progress.setChecked(style.progress_bar)
+            self.slider_progress.setValue(round(style.progress_y_pct))
+        self.lbl_progress.setText(f"{round(style.progress_y_pct)}%")
+        for control in (
+            self.btn_progress_color,
+            self.btn_track_color,
+            self.slider_progress,
+            self.lbl_progress,
+        ):
+            control.setEnabled(style.progress_bar)
+
+    def _on_progress_toggled(self, checked: bool) -> None:
+        self.current_style.progress_bar = checked
+        self._show_progress_bar()
+        self.style_changed.emit(self.current_style)
+
+    def _on_progress_moved(self, value: int) -> None:
+        self.current_style.progress_y_pct = float(value)
+        self._show_progress_bar()
+        self.style_changed.emit(self.current_style)
+
+    def _show_end_text(self) -> None:
+        """The end text's controls as the style has them."""
+        style = self.current_style
+        controls = (self.txt_end, self.spin_end, self.slider_end)
+        blockers = [QSignalBlocker(control) for control in controls]
+        if self.txt_end.text() != style.end_text:
+            self.txt_end.setText(style.end_text)
+        self.spin_end.setValue(style.end_text_seconds)
+        self.slider_end.setValue(round(style.end_text_y_pct))
+        del blockers
+        self.lbl_end.setText(f"{round(style.end_text_y_pct)}%")
+        for control in (self.spin_end, self.slider_end, self.lbl_end):
+            control.setEnabled(style.end_params() is not None)
+
+    def _on_end_text_changed(self) -> None:
+        style = self.current_style
+        style.end_text = self.txt_end.text()
+        style.end_text_seconds = self.spin_end.value()
+        style.end_text_y_pct = float(self.slider_end.value())
+        self._show_end_text()
+        self.style_changed.emit(style)
+
     def _pick_color(self, target: str) -> None:
-        current_hex = (
-            self.current_style.text_color
-            if target == "text"
-            else self.current_style.highlight_color
-        )
+        field = {
+            "text": "text_color",
+            "highlight": "highlight_color",
+            "progress": "progress_color",
+            "progress track": "progress_track_color",
+        }[target]
+        current_hex = getattr(self.current_style, field)
         chosen = QColorDialog.getColor(
             QColor(current_hex), self, f"Pick {target.title()} Color"
         )
         if chosen.isValid():
-            hex_val = chosen.name()
-            if target == "text":
-                self.current_style.text_color = hex_val
-            else:
-                self.current_style.highlight_color = hex_val
+            setattr(self.current_style, field, chosen.name())
             self._update_color_buttons()
             self.style_changed.emit(self.current_style)
 
@@ -1033,6 +1140,8 @@ class CaptionPanelWidget(QWidget):
         self.chk_justify.setChecked(style.justify_lines)
         self.chk_bg_box.setChecked(style.background_box)
         self.chk_glow.setChecked(style.glow_effect)
+        self._show_progress_bar()
+        self._show_end_text()
         self._update_color_buttons()
 
         self._block_signals = False

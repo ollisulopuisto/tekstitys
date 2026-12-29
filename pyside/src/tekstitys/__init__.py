@@ -20,6 +20,7 @@ def main():
     cli_subcommands = {
         "info",
         "transcribe",
+        "import",
         "edit",
         "render",
         "render-alpha",

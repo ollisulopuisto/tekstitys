@@ -9,6 +9,33 @@ and this project adheres to [Calendar Versioning](https://calver.org/) (`vYY.MM.
 
 ### Added
 
+- Several clips from one video. Each clip has a tab over the timeline, its own start
+  and end, and a name that goes into the file's name. They share the captions, so a
+  correction is in all of them. New Clip makes one from the playhead, I and O mark it,
+  and Render all makes a file of each. Projects made before open as they were.
+- The command line marks clips (`tekstitys edit --clip NAME START END`, or `--clips`
+  with a CSV) and renders them (`render --clip NAME`, `render --all-clips`). `info`
+  lists them.
+- A progress bar, in the Style tab: it fills from the start of the clip to its end,
+  and shows in the preview as in the render. Its place and colours can be chosen, and
+  they are saved with the style. From the command line: `tekstitys edit --progress-bar`.
+- An end text, in the Style tab: it shows over the last seconds of the clip, in the
+  captions' font and colours. How long it shows and where can be chosen. From the
+  command line: `tekstitys edit --end-text "…"`.
+- Montserrat, Poppins, Raleway, Fredoka and Merriweather are now burned into the
+  video in their own letters. Chosen from the font menu, they came out in Helvetica.
+- Proofreading works in an app run from source on a Mac with Homebrew's Voikko. It
+  said that Finnish proofreading was unavailable.
+- Proofreading has the newest Punakynä. It also finds missing commas before a
+  subordinate clause and long numbers without their groups.
+- The font Schibsted Grotesk, the headline font of Vikasietotila.
+- Import transcript… in the File menu: an SRT, WebVTT, Whisper or whisper.cpp file
+  becomes the captions, with the time of each word when the file has them. Nothing
+  is transcribed again. You can also drop the file on the window, and a transcript
+  with the video's name in the same folder is offered when the video opens. Undo
+  brings the old captions back.
+- `tekstitys import` does the same from the command line. It replaces captions that
+  are there only with `--replace`, and then keeps their style and trim.
 - Settings has a search field (⌘F). It opens the pane that has what you look for
   and marks it; ↓ and ↑ go to the next match.
 - Settings has a Video pane for the intro and outro clips and the logo, which go
@@ -24,6 +51,9 @@ and this project adheres to [Calendar Versioning](https://calver.org/) (`vYY.MM.
 
 ### Fixed
 
+- Saving a project before the video's length was known set its trim to nothing.
+- Running from source works again after Homebrew updates ffmpeg: a copy that does not
+  start is passed over, and `FFMPEG_PATH` and `FFPROBE_PATH` come first.
 - The field for words per caption was white in the dark appearance.
 
 ## [v26.12.28.1] - 2026-12-28

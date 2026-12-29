@@ -4,6 +4,9 @@ import re
 import sys
 from pathlib import Path
 
+import pytest
+
+from app import core_client
 from app.core_client import CoreClient
 
 RUST = Path(__file__).resolve().parents[2] / "rust" / "src"
@@ -64,3 +67,40 @@ def test_the_packaged_app_runs_only_its_own_programs(qapp, tmp_path, monkeypatch
 def test_a_developer_can_still_choose_them(qapp, tmp_path, monkeypatch):
     monkeypatch.setenv("CAPSLAP_WHISPER_CLI", "/my/whisper")
     assert environment(tmp_path)["CAPSLAP_WHISPER_CLI"] == "/my/whisper"
+
+
+def program(path: Path, code: int = 0) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(f"#!/bin/sh\nexit {code}\n")
+    path.chmod(0o755)
+    return path
+
+
+@pytest.mark.parametrize(
+    "name, variable", [("ffmpeg", "FFMPEG_PATH"), ("ffprobe", "FFPROBE_PATH")]
+)
+def test_a_program_that_does_not_start_is_not_given_to_the_core(
+    qapp, tmp_path, monkeypatch, name, variable
+):
+    """Homebrew's updates leave rust/bin with a copy whose libraries are gone: it is
+    there and may be run, and ends at once."""
+    monkeypatch.delenv(variable, raising=False)
+    broken = program(tmp_path / "rust" / "bin" / name, code=134)
+    working = program(tmp_path / "path" / name)
+    monkeypatch.setenv("PATH", f"{working.parent}:/usr/bin:/bin")
+    monkeypatch.setattr(core_client, "INSTALLED", (working.parent,))
+    given = environment(tmp_path)
+    assert given[variable] != str(broken)
+    assert given[variable] == str(working)
+
+
+@pytest.mark.parametrize(
+    "name, variable", [("ffmpeg", "FFMPEG_PATH"), ("ffprobe", "FFPROBE_PATH")]
+)
+def test_the_program_a_developer_chose_comes_before_the_copy(
+    qapp, tmp_path, monkeypatch, name, variable
+):
+    program(tmp_path / "rust" / "bin" / name)
+    mine = program(tmp_path / "mine" / name)
+    monkeypatch.setenv(variable, str(mine))
+    assert environment(tmp_path)[variable] == str(mine)

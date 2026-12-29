@@ -62,6 +62,10 @@ def test_a_font_can_write_finnish(path, qapp):
     assert [c for c in "ÅÄÖåäö" if not font.supportsCharacter(ord(c))] == []
 
 
+def test_the_headline_font_of_vikasietotila_is_there():
+    assert "Schibsted Grotesk" in {names(path).get(16) for path in FONTS}
+
+
 def test_the_licences_are_in_the_packaged_app():
     spec = (ROOT / "pyside/tekstitys.spec").read_text(encoding="utf-8")
     assert '(str(rust_dir / "src" / "font-licenses"), "licenses/fonts")' in spec

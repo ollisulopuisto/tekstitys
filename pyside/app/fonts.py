@@ -81,6 +81,7 @@ FONT_CATEGORIES: list[dict[str, Any]] = [
             "Kanit",
             "Poppins",
             "Work Sans",
+            "Schibsted Grotesk",
         ],
     },
     {

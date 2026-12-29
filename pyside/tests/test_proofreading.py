@@ -144,42 +144,60 @@ def test_native_engine_when_available():
     ],
 )
 def test_negation_replacements_preserve_finnish_letters(text, expected):
-    from punakyna.rules import _Tok, check_negation_agreement
-
-    words = text.split()
-    tokens = [
-        _Tok(words[0], 0, len(words[0]), None),
-        _Tok(words[1], len(words[0]) + 1, len(text), None),
-    ]
-    findings = check_negation_agreement(text, 0, tokens)
-    assert len(findings) == 1
-    assert findings[0].replacements == [expected]
+    rows = p.check_snapshot((p.Cue(f"{text} tiedä sitä."),), "errors")
+    found = [i.replacements for i in rows[0] if text[i.start : i.end] in text.split()]
+    assert (expected,) in found
 
 
 def test_correct_accented_negation_is_not_an_error():
-    from punakyna.rules import _Tok, check_negation_agreement
-
-    assert (
-        check_negation_agreement(
-            "He eivät", 0, [_Tok("He", 0, 2, None), _Tok("eivät", 3, 8, None)]
-        )
-        == []
-    )
+    assert p.check_snapshot((p.Cue("He eivät tiedä sitä."),), "errors") == ((),)
 
 
 def test_hardened_typography_patterns_keep_matches():
-    from punakyna.rules import _ORDINAL_BEFORE, _RE_PERCENT, _RE_CURRENCY
+    from punakyna.rules import _RE_CURRENCY, _RE_ORD_BEFORE, _RE_PERCENT, _RE_UNIT_SP
     from punakyna.style import excluded_text
 
-    assert _ORDINAL_BEFORE.search("34.  ")
-    assert not _ORDINAL_BEFORE.search("0" * 100000)
+    assert _RE_ORD_BEFORE.search("34.  ")
+    assert not _RE_ORD_BEFORE.search("0" * 100000)
     assert _RE_PERCENT.search("10%").group(1) == "10"
     assert _RE_PERCENT.search("10,50%").group(1) == "10,50"
     assert not _RE_PERCENT.search("0" * 100000)
     assert _RE_CURRENCY.search("10,50€").group(1) == "10,50"
     assert not _RE_CURRENCY.search("0" * 100000)
+    assert _RE_UNIT_SP.search("10,5kg").group(1, 2) == ("10,5", "kg")
+    assert not _RE_UNIT_SP.search("0" * 100000)
     assert excluded_text("hello\n   > quoted")
     assert not excluded_text("\n" * 100000)
+
+
+@pytest.mark.parametrize(
+    "text, rule",
+    [
+        ("Tule tänne  !", "TYPO_SPACE_BEFORE_PUNCT"),
+        ("Se loppui .", "TYPO_SPACE_BEFORE_PUNCT"),
+        ("Talo (  punainen) paloi", "TYPO_PAREN_SPACE"),
+        ("Talo (punainen  ) paloi", "TYPO_PAREN_SPACE"),
+        ("Se oli 1980  luvulla", "TYPO_NUM_HYPHEN"),
+        ("Hän on 15 vuotias", "TYPO_NUM_HYPHEN"),
+        ("Hinta oli 40719", "TYPO_NUMBER_GROUP"),
+    ],
+)
+def test_hardened_spacing_patterns_keep_matches(text, rule):
+    from punakyna.rules import check_typography
+
+    found = check_typography(text, 0, clock=True) + check_typography(text, 0)
+    assert [f.rule for f in found] == [rule]
+
+
+def test_long_runs_of_one_character_are_checked_quickly():
+    from punakyna.rules import check_typography
+
+    start = time.monotonic()
+    for run in (" ", "\t", "0", "1"):
+        for text in (f"a{run * 50000}b?)", f"12345{run * 50000}b vuot luvu ?)"):
+            check_typography(text, 0, clock=True)
+            check_typography(text, 0)
+    assert time.monotonic() - start < 5
 
 
 def test_the_bundled_library_is_set_up_before_the_first_check(monkeypatch):
@@ -231,12 +249,25 @@ def test_a_new_request_stops_the_check_before_it(qtbot, monkeypatch):
         pass
 
 
+def test_the_voikko_of_this_computer_is_used(monkeypatch):
+    """From source on a Mac with Homebrew's Voikko: the library was found for the
+    first check, but the dictionary was then opened by its bare name, which macOS
+    does not look for in Homebrew's folder. Proofreading said it was unavailable."""
+    from punakyna import backend_voikko
+
+    monkeypatch.delenv("PUNAKYNA_LIBVOIKKO_PATH", raising=False)
+    monkeypatch.setattr(backend_voikko, "_VOIKKO", None)
+    p.dictionary.cache_clear()
+    p._check.cache_clear()
+    rows = p.check_snapshot((p.Cue("Tämä on kisssa."),), "errors")
+    p.dictionary.cache_clear()
+    assert "kissa" in rows[0][0].replacements
+
+
 def test_a_word_is_looked_up_once(monkeypatch):
     """Suggestions for a word Voikko does not know take 15 ms each time, which in
     a one-hour English video added up to 23 s."""
-    from punakyna import backend_voikko
-
-    voikko = backend_voikko.get_voikko()
+    voikko = p.dictionary()._voikko
     asked = []
     real = voikko.suggest
     monkeypatch.setattr(voikko, "suggest", lambda w: asked.append(w) or real(w))

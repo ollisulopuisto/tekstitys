@@ -214,6 +214,29 @@ fn normalize_name(name: &str) -> String {
         .collect()
 }
 
+/// The name to burn a bundled font with. libass finds a font by its family or its
+/// full name (1, 4) but not by its typographic family (16), and then draws in
+/// another font without a word. A name of no bundled font comes back as it is.
+pub fn libass_name(family: &str) -> String {
+    let full_name = || {
+        let data = std::fs::read(find_font_file(family)?).ok()?;
+        let face = ttf_parser::Face::parse(&data, 0).ok()?;
+        let names: Vec<_> = face.names().into_iter().collect();
+        let named = |id| {
+            names
+                .iter()
+                .filter(move |n| n.name_id == id)
+                .filter_map(|n| n.to_string())
+        };
+        if named(1).chain(named(4)).any(|n| n == family) {
+            return None;
+        }
+        let full = named(4).next();
+        full
+    };
+    full_name().unwrap_or_else(|| family.into())
+}
+
 type MetricsCache = HashMap<String, Option<&'static FontMetrics>>;
 
 /// Metrics for a font family, loaded once per process.
@@ -308,6 +331,34 @@ mod tests {
             full.measure("KANNETTAVA", 60.0),
             family.measure("KANNETTAVA", 60.0)
         );
+    }
+
+    #[test]
+    fn every_name_of_a_bundled_font_is_burned_with_one_libass_knows() {
+        // libass looks for a family or a full name (1, 4) and never for the
+        // typographic family (16) the font menu shows: "Montserrat" was
+        // measured as Montserrat Black and burned in Helvetica.
+        let mut only_in_the_menu = 0;
+        for entry in std::fs::read_dir(fonts_dir().unwrap()).unwrap().flatten() {
+            let Ok(data) = std::fs::read(entry.path()) else { continue };
+            let Ok(face) = ttf_parser::Face::parse(&data, 0) else { continue };
+            let names = |ids: &[u16]| -> Vec<String> {
+                face.names()
+                    .into_iter()
+                    .filter(|n| ids.contains(&n.name_id))
+                    .filter_map(|n| n.to_string())
+                    .collect()
+            };
+            let known = names(&[1, 4]);
+            for shown in names(&[1, 4, 16]) {
+                only_in_the_menu += usize::from(!known.contains(&shown));
+                let burned = libass_name(&shown);
+                assert!(known.contains(&burned), "{shown} is burned as {burned}");
+            }
+        }
+        assert!(only_in_the_menu > 0);
+        // One of the computer's own fonts goes as it is.
+        assert_eq!(libass_name("Helvetica Neue"), "Helvetica Neue");
     }
 
     #[test]

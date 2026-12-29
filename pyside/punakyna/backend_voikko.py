@@ -44,3 +44,10 @@ def get_voikko(lang='fi', lib_path=None, dict_path=None):
             ACTIVE_BACKEND = 'ctypes-native'
             ACTIVE_LIBFILE = _VOIKKO._libfile
     return _VOIKKO
+
+
+def get_native_handle():
+    """Palauta oletusinstanssin (handle, library) lainaamista varten, tai None."""
+    v = get_voikko()
+    fn = getattr(v, 'native_handle', None)
+    return fn() if fn is not None else None

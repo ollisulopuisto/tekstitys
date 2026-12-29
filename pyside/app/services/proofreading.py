@@ -76,8 +76,14 @@ class _Dictionary:
 @lru_cache(maxsize=1)
 def dictionary():
     from punakyna.backend_voikko import get_voikko
+    from punakyna.voikko_gc import discover_libfile
 
-    return _Dictionary(get_voikko())
+    # The same library as the grammar check, by its folder: macOS does not look for
+    # a bare name in Homebrew's. Empty when the system finds it by name.
+    folder = os.environ.get("PUNAKYNA_LIBVOIKKO_PATH") or os.path.dirname(
+        discover_libfile()
+    )
+    return _Dictionary(get_voikko(lib_path=folder or None))
 
 
 @lru_cache(maxsize=4096)
