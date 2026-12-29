@@ -4214,6 +4214,25 @@ mod tests_proof_copy {
     }
 
     #[test]
+    fn the_end_text_is_there_for_the_last_seconds() {
+        let end = |text: &str, seconds: f64| -> crate::types::EndTextParams {
+            serde_json::from_value(
+                serde_json::json!({"text": text, "seconds": seconds, "yPct": 25.0}),
+            )
+            .unwrap()
+        };
+        let event = end_text_event(1080, 1920, &end("a {b}\nc", 4.0), 61_500);
+        assert_eq!(event.lines().count(), 1);
+        assert!(event.contains("0:00:57.50,0:01:01.50"), "{event}");
+        assert!(event.contains(r"\pos(540,480)"), "{event}");
+        // What is typed is text, not a command, and a line of its own stays one.
+        assert!(event.trim_end().ends_with(r"a \{b\}\Nc"), "{event}");
+        // In a clip shorter than that, from its start.
+        assert!(end_text_event(1080, 1920, &end("a", 90.0), 2_000).contains("0:00:00.00,0:00:02.00"));
+        assert_eq!(end_text_event(1080, 1920, &end("  ", 4.0), 2_000), "");
+    }
+
+    #[test]
     fn a_clip_has_its_name_in_the_file_name() {
         let base = |label| output_base("/v/talk", label);
         assert_eq!(base(None), "/v/talk");

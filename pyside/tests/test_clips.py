@@ -524,3 +524,65 @@ def test_a_saved_style_brings_its_bar(window):
     panel.set_style(CaptionStyle())
     assert not panel.chk_progress.isChecked()
     assert not panel.slider_progress.isEnabled()
+
+
+# --- the end text ---
+
+
+def test_the_end_text_shows_in_the_last_seconds_of_each_clip(captioned, capsys):
+    run(
+        capsys,
+        "edit",
+        captioned,
+        *("--end-text", "WWWWWWWW"),
+        *("--style-json", '{"endTextSeconds": 1, "endTextYPct": 20}'),
+        *("--clip", "Best", "2", "5"),
+    )
+    style = load_captions(captioned).style
+    assert (style.end_text, style.end_text_seconds) == ("WWWWWWWW", 1)
+    # In the colour that bar_at looks for.
+    run(capsys, "edit", captioned, "--style-json", '{"textColor": "#ffff00"}')
+    _, said = run(capsys, "render", captioned, "--clip", "Best")
+    video = said["rendered"][0]["captionedVideo"]
+    assert bar_at(video, 1.5, 20) == 0
+    assert bar_at(video, 2.8, 20) > 0.05
+
+    run(capsys, "edit", captioned, "--end-text", "")
+    assert load_captions(captioned).style.end_params() is None
+
+
+def test_the_window_has_an_end_text(window):
+    panel, canvas = window.caption_panel, window.player.canvas
+    panel.txt_end.setText("vikasietotila.fi")
+    panel.spin_end.setValue(2.5)
+    panel.slider_end.setValue(30)
+    style = window.project.style
+    assert style.end_params() == {
+        "text": "vikasietotila.fi",
+        "seconds": 2.5,
+        "yPct": 30.0,
+    }
+    start, end = window.timeline.trim_start_ms, window.timeline.trim_end_ms
+    window._on_position_changed(end - 2600)
+    assert not canvas.shows_end_text()
+    window._on_position_changed(end - 2400)
+    assert canvas.shows_end_text()
+    window._on_position_changed(start)
+    assert not canvas.shows_end_text()
+    panel.txt_end.clear()
+    window._on_position_changed(end)
+    assert not canvas.shows_end_text()
+
+
+def test_a_built_in_preset_leaves_the_bar_and_the_end_text(window, captioned, capsys):
+    panel = window.caption_panel
+    panel.set_style(CaptionStyle(progress_bar=True, end_text="vikasietotila.fi"))
+    panel.combo_template.setCurrentIndex(panel.combo_template.findData("karaoke"))
+    style = panel.current_style
+    assert style.template_id == "karaoke"
+    assert (style.progress_bar, style.end_text) == (True, "vikasietotila.fi")
+
+    run(capsys, "edit", captioned, "--progress-bar", "--end-text", "vikasietotila.fi")
+    run(capsys, "edit", captioned, "--preset", "karaoke")
+    style = load_captions(captioned).style
+    assert (style.progress_bar, style.end_text) == (True, "vikasietotila.fi")
