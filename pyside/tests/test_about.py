@@ -118,10 +118,24 @@ def test_the_version_of_whatever_runs_the_app_is_not_the_apps(
 
 
 def test_the_app_knows_its_own_bundle():
-    """The name it looks for is the name it is packaged with."""
+    """The name it looks for is the name it is packaged with, wherever that is written:
+    a bundle with another name is one the app does not take for its own."""
+    import re
     from pathlib import Path
 
     from app.services import whatsnew
 
-    spec = (Path(__file__).resolve().parents[1] / "tekstitys.spec").read_text()
-    assert f'bundle_identifier="{whatsnew.BUNDLE_ID}"' in spec
+    root = Path(__file__).resolve().parents[2]
+    given = re.compile(
+        r"""(?:["']CFBundleIdentifier["']\s*:|\bbundle_identifier\s*=)\s*["']([^"']+)"""
+    )
+    names = {
+        path.relative_to(root).as_posix(): given.findall(path.read_text("utf-8"))
+        for folder in (root / "scripts", root / "pyside")
+        for path in [*folder.rglob("*.py"), *folder.rglob("*.spec")]
+        if "tests" not in path.parts and ".venv" not in path.parts
+    }
+    names = {path: found for path, found in names.items() if found}
+    # Both ways to make the app; a new one is checked without being listed here.
+    assert {"pyside/tekstitys.spec", "scripts/create_app_bundle.py"} <= set(names)
+    assert {name for found in names.values() for name in found} == {whatsnew.BUNDLE_ID}
