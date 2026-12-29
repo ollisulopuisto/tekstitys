@@ -54,6 +54,21 @@ fn unique_output_path(path: &str) -> String {
     path.to_string()
 }
 
+/// The start of an export's name: the video's, and the clip's when it has one, with
+/// only letters, digits and dashes of it, so that it names a file and nothing else.
+fn output_base(input_path: &str, label: Option<&str>) -> String {
+    let words: Vec<&str> = label
+        .unwrap_or("")
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|word| !word.is_empty())
+        .collect();
+    let name: String = words.join("-").chars().take(60).collect();
+    if name.is_empty() {
+        return input_path.to_string();
+    }
+    format!("{input_path}_{name}")
+}
+
 pub struct ExtractAndTranscribeParams<'a> {
     pub id: &'a str,
     pub input_video: &'a str,
@@ -230,6 +245,7 @@ pub async fn burn_captions_with_segments(
             (trim_end_at_ms - trim_start_ms) as f64 / 1000.0,
             params.proof_short_side.filter(|&side| side > 0),
             &bumpers,
+            params.output_label.as_deref(),
             &mut emit,
         )
         .await
@@ -296,6 +312,7 @@ pub async fn generate_captions_single_pass(
             probe_result.duration.unwrap_or(0.0),
             None, // the one-shot generate path makes no proof copy
             &Bumpers::default(),
+            None,
             &mut emit,
         )
         .await?;
@@ -1504,6 +1521,7 @@ async fn optimized_multi_format_encode(
     output_duration_seconds: f64,
     proof_short_side: Option<u32>,
     bumpers: &Bumpers,
+    output_label: Option<&str>,
     emit: &mut impl FnMut(RpcEvent),
 ) -> Result<Vec<CaptionedVideoResult>> {
     // Fail fast if libass is not available (required for burning subtitles)
@@ -1523,10 +1541,12 @@ async fn optimized_multi_format_encode(
         ),
     });
 
-    let input_path = std::path::Path::new(input_video)
-        .with_extension("")
-        .to_string_lossy()
-        .to_string();
+    let input_path = output_base(
+        &std::path::Path::new(input_video)
+            .with_extension("")
+            .to_string_lossy(),
+        output_label,
+    );
 
     // Pre-generate shared ASS files for each format (avoiding redundant subtitle processing)
     let mut format_ass_files = Vec::new();

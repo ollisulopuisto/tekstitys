@@ -163,6 +163,26 @@ COMMANDS: dict[str, Command] = {
             plain_key="O",
         ),
         Command(
+            "new_clip",
+            "New clip",
+            None,
+            "Mark another clip of the same video, from the playhead on.",
+        ),
+        Command("next_clip", "Next clip", None, "Open the next clip's tab."),
+        Command("rename_clip", "Rename clip…", None, "Give the open clip a name."),
+        Command(
+            "remove_clip",
+            "Remove clip",
+            None,
+            "Forget the open clip, but keep its captions.",
+        ),
+        Command(
+            "render_all_clips",
+            "Render all clips",
+            None,
+            "Make a video file of each clip, one after another.",
+        ),
+        Command(
             "output_settings",
             "Output settings…",
             None,

@@ -15,6 +15,7 @@ _PARTS = {
     "trimStartMs": "trim",
     "trimEndMs": "trim",
     "thumbnail": "thumbnail",
+    "clips": "trim",
 }
 
 
@@ -70,16 +71,32 @@ def _in_captions(before: list[dict], after: list[dict]) -> str:
     return f"{what} in {_captions(len(new))}"
 
 
+def _in_clips(before: dict[str, Any], after: dict[str, Any]) -> str:
+    """What happened to the list of clips. A moved mark is a trim, not told here."""
+    one, two = ([c["name"] for c in d.get("clips", [])] for d in (before, after))
+    if len(one) != len(two):
+        return "added clip" if len(two) > len(one) else "removed clip"
+    if one != two:
+        return "clip name"
+    if before.get("activeClip") != after.get("activeClip"):
+        return "clip choice"
+    return ""
+
+
 def describe(before: dict[str, Any], after: dict[str, Any]) -> str:
     """What was done to get from `before` to `after`."""
     captions = _in_captions(before.get("segments", []), after.get("segments", []))
     if captions:
         # Positions are kept by time, so they follow the captions.
         return captions
-    parts = []
+    clips = _in_clips(before, after)
+    parts = [clips] if clips else []
     for key in [*after, *(k for k in before if k not in after)]:
         one, two = before.get(key), after.get(key)
-        if one == two or key == "segments":
+        if one == two or key in ("segments", "activeClip"):
+            continue
+        # Opening another clip changes the trim; that is not a change of its own.
+        if clips and key in ("clips", "trimStartMs", "trimEndMs"):
             continue
         part = _PARTS.get(key, "project change")
         if key == "style" and one and two:

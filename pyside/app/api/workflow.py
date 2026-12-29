@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import csv
 import os
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -13,10 +15,12 @@ from app.core_client import CoreClient
 from app.models import transcript
 from app.models.captions import (
     DEFAULT_MAX_CAPTION_WORDS,
+    MAX_MS,
     STYLE_PRESETS,
     CaptionSegment,
     CaptionStyle,
     CaptionsFile,
+    Clip,
     PositionOverride,
     apply_orphan_rules,
     combine_separated_syllables,
@@ -151,16 +155,19 @@ class CapSlapSession:
         watermark: dict[str, Any] | None = None,
         progress_callback: Callable[[str, float], None] | None = None,
         timeout: float = 1200.0,
+        clip: Clip | None = None,
     ) -> list[dict[str, Any]]:
-        """Burn captions into exported videos."""
+        """Burn captions into exported videos: the saved trim, or `clip`, whose name
+        goes into the file's name."""
         path_str = str(Path(video_path).resolve())
         if not os.path.exists(path_str):
             raise FileNotFoundError(f"Video file not found: {path_str}")
 
         style = captions.style
         export_formats = formats or ["9:16"]
-        trim_end_ms = captions.trim_end_ms or 0
-        if captions.trim_end_ms is not None:
+        trim = clip or Clip("", captions.trim_start_ms, captions.trim_end_ms)
+        trim_end_ms = 0
+        if trim.end_ms is not None:
             metadata = self.client.call("probe", {"input": path_str}).result(
                 timeout=15.0
             )
@@ -172,7 +179,7 @@ class CapSlapSession:
             duration_ms = round(float(duration) * 1000)
             # CaptionsFile stores the trim end as an absolute timeline mark;
             # the Rust renderer expects the amount to remove from the end.
-            trim_end_ms = max(0, duration_ms - captions.trim_end_ms)
+            trim_end_ms = max(0, duration_ms - trim.end_ms)
         position_overrides = captions.position_overrides or [
             PositionOverride(start_ms=0, end_ms=10**9, y_pct=style.anchor_pct)
         ]
@@ -180,8 +187,9 @@ class CapSlapSession:
         params: dict[str, Any] = {
             "inputVideo": path_str,
             "segments": [s.to_dict() for s in captions.segments],
-            "trimStartMs": captions.trim_start_ms or 0,
+            "trimStartMs": trim.start_ms or 0,
             "trimEndMs": trim_end_ms,
+            "outputLabel": clip.name if clip else None,
             "exportFormats": export_formats,
             "cropStrategy": crop_strategy,
             "proofShortSide": proof_short_side,
@@ -220,7 +228,8 @@ class CapSlapSession:
                 except Exception:
                     pass
 
-        return res if isinstance(res, list) else [res]
+        rendered = res if isinstance(res, list) else [res]
+        return [{**r, "clip": clip.name} for r in rendered] if clip else rendered
 
     def render_alpha(
         self,
@@ -323,6 +332,64 @@ def import_transcript(
     whisper.cpp's JSON, or a .capslap.json. `offset_ms` is added to every time."""
     segments = transcript.load(Path(path).expanduser(), offset_ms, max_words)
     return CaptionsFile(segments=segments)
+
+
+def clock_ms(clock: str) -> int:
+    """`HH:MM:SS.mmm`, `MM:SS.mmm` or seconds, in milliseconds."""
+    try:
+        seconds = 0.0
+        for part in clock.strip().replace(",", ".").split(":"):
+            seconds = seconds * 60 + float(part)
+        ms = round(seconds * 1000)
+    except (ValueError, OverflowError) as err:
+        raise ValueError(f"'{clock}' is not a time such as 1:02:03.5") from err
+    if not 0 <= ms <= MAX_MS:
+        raise ValueError(f"'{clock}' is outside any video")
+    return ms
+
+
+def clips_from_csv(path: str | Path) -> list[Clip]:
+    """The clips in a CSV with name, start and end columns, as `tekstitys clips` has."""
+    text = Path(path).expanduser().read_text(encoding="utf-8-sig")
+    rows = csv.DictReader(text.splitlines())
+    if not {"name", "start", "end"} <= set(rows.fieldnames or ()):
+        raise ValueError(f"{path} needs the columns name,start,end")
+    return [
+        Clip(
+            row["name"] or "", clock_ms(row["start"] or ""), clock_ms(row["end"] or "")
+        )
+        for row in rows
+    ]
+
+
+def mark_clips(
+    captions: CaptionsFile, clips: list[Clip], remove: list[str] | None = None
+) -> CaptionsFile:
+    """Add each clip, or give the one that has its name the new range. `remove`
+    names clips to take away first. The clip that was open stays so."""
+    for name in remove or []:
+        names = [clip.name for clip in captions.clips]
+        if name not in names:
+            raise ValueError(f"There is no clip '{name}'")
+        captions.remove_clip(names.index(name))
+    for clip in clips:
+        clip = replace(clip, name=clip.name.strip())
+        if not clip.name:
+            raise ValueError("A clip needs a name")
+        if clip.start_ms is None or clip.end_ms is None or clip.end_ms <= clip.start_ms:
+            raise ValueError(f"The clip '{clip.name}' ends before it starts")
+        listed = captions.clip_list()
+        names = [c.name for c in listed]
+        opened = captions.active_clip
+        if clip.name in names:
+            listed[names.index(clip.name)] = clip
+        elif listed:
+            listed.append(clip)
+        else:
+            captions.add_clip(clip.start_ms, clip.end_ms, clip.name)
+            continue
+        captions.open_clips(listed, opened)
+    return captions
 
 
 def edit_captions(

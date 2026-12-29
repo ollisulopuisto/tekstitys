@@ -190,6 +190,9 @@ pub struct BurnCaptionsParams {
     pub trim_start_ms: u64,
     #[serde(default)]
     pub trim_end_ms: u64,
+    /// A clip's name, for the file's name: several clips come from one video.
+    #[serde(default)]
+    pub output_label: Option<String>,
     pub export_formats: Vec<String>, // List of aspect ratios to export
     /// Also write a smaller proof copy whose short side is this many pixels (e.g. 720),
     /// from the same encode. None or 0: no proof copy.

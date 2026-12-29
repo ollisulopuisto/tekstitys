@@ -39,13 +39,17 @@ transcriptions before export, especially names, numbers and punctuation.
   The preview uses the core's caption layout instead of separate line breaking.
 - **Styles:** bundled fonts, saved show presets, uppercase/karaoke styling and
   a justified two-line layout that sizes each line to the caption box.
+- **Imported transcripts:** SRT, WebVTT, Whisper or whisper.cpp files become the
+  captions, so a recording that is transcribed already is not transcribed again.
+- **Several clips from one video:** a tab for each clip, with its own start, end and
+  name. They share the captions and render one by one or all at once.
 - **Trim and render:** timeline handles or I/O marks set the cut. Render 9:16,
   1:1, 4:5 or 16:9, with fit/crop choices and an optional smaller proof copy.
   Logo overlays and intro/outro clips are supported.
 - **Audio episodes:** the B-roll Reel dialog can search public media sources,
   let you accept or reject assets and render a vertical reel with credits.
   Check each source's licence and attribution before publishing.
-- **Automation:** `info`, `transcribe`, `edit`, `render` and `workflow` commands
+- **Automation:** `info`, `transcribe`, `import`, `edit`, `render` and `workflow` commands
   expose JSON results and NDJSON progress. See the [CLI/API reference](docs/api.md).
 
 ## Client review

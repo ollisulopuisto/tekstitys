@@ -52,6 +52,7 @@ from app.models import transcript
 from app.models.captions import CaptionsFile, UnreadableCaptions
 from app.core_client import CoreClient
 from app.models.captions import (
+    Clip,
     DEFAULT_MAX_CAPTION_WORDS,
     CaptionSegment,
     CaptionStyle,
@@ -100,6 +101,7 @@ from app.views.tile_buttons import (
     dense_tile,
     segments,
 )
+from app.views.clip_tabs import ClipTabs
 from app.views.flow_layout import FlowLayout
 from app.views.timeline import TimelineScroll, VisualTimelineWidget
 from app.views.toast import Toast
@@ -153,6 +155,10 @@ OPEN_FILES = (
     "Video and Audio (*.mp4 *.mov *.mkv *.avi *.webm *.wmv *.m4v *.ts "
     "*.m4a *.mp3 *.wav *.aac *.flac *.ogg);;All Files (*)"
 )
+
+# A new clip starts at the playhead and has this length until someone marks it.
+NEW_CLIP_MS = 60_000
+MIN_NEW_CLIP_MS = 5_000
 
 # Where the review page (review/ in this repo) is published by GitHub Pages.
 REVIEW_PAGE_URL = "https://ollisulopuisto.github.io/pycapslap/"
@@ -290,6 +296,8 @@ class MainWindow(QMainWindow):
             trim_start_ms=trim_start_ms,
             trim_end_ms=trim_end_ms,
             thumbnail=self.project.thumbnail,
+            clips=self.project.clips,
+            active_clip=self.project.active_clip,
         ).to_dict()
 
     def _history_key(self) -> str:
@@ -320,14 +328,13 @@ class MainWindow(QMainWindow):
             self.project.thumbnail = saved.thumbnail
             self.project.trim_start_ms = saved.trim_start_ms
             self.project.trim_end_ms = saved.trim_end_ms
+            self.project.clips = saved.clips
+            self.project.active_clip = saved.active_clip
             self.set_caption_segments(saved.segments)
             self.caption_panel.set_style(saved.style)
             self.player.canvas.set_style(saved.style)
-            if saved.trim_start_ms is None or saved.trim_end_ms is None:
-                self.timeline.reset_trim_range()
-            else:
-                self.timeline.set_trim_range(saved.trim_start_ms, saved.trim_end_ms)
-            self._sync_play_range()
+            self._show_trim()
+            self._show_clips()
             self._restore_thumbnail()
             self.project.is_dirty = True
             self.schedule_preview_layout()
@@ -404,6 +411,107 @@ class MainWindow(QMainWindow):
             self._save_trim_points_to_project()
             self.project.is_dirty = True
             self._record_history()
+            self._show_clips()
+
+    def _show_trim(self) -> None:
+        """The project's trim on the timeline and in the player."""
+        start, end = self.project.trim_start_ms, self.project.trim_end_ms
+        if start is None or end is None:
+            self.timeline.reset_trim_range()
+        else:
+            self.timeline.set_trim_range(start, end)
+        self._sync_play_range()
+
+    def _show_clips(self) -> None:
+        """The tabs as the project has the clips."""
+        names = [clip.name for clip in self.project.clips]
+        if not names:
+            whole = self._trim_to_keep() == (None, None)
+            names = ["Whole video" if whole else "Clip 1"]
+        self.clip_tabs.show_clips(names, self.project.active_clip)
+        self.render_all_btn.setVisible(len(names) > 1)
+
+    def _change_clips(self, change) -> None:
+        """Run `change` on the project's clips, then show where that leads."""
+        self.caption_panel.commit_active_editor()
+        self._keep_trim()
+        change()
+        self._show_trim()
+        self._show_clips()
+        self._record_history()
+
+    def _go_to_clip(self) -> None:
+        start, end = self._trim_to_keep()
+        if start is None or end is None:
+            self.timeline_scroll.fit()
+            return
+        self.timeline_scroll.show_range(start, end)
+        self.player.seek_to_ms(start)
+
+    def _keep_trim(self) -> None:
+        self.project.trim_start_ms, self.project.trim_end_ms = self._trim_to_keep()
+
+    def _on_clip_chosen(self, index: int) -> None:
+        if not self.project.clips or index == self.project.active_clip:
+            return
+        self._change_clips(lambda: self.project.select_clip(index))
+        self._go_to_clip()
+
+    def _on_next_clip(self) -> None:
+        count = len(self.project.clips)
+        if count > 1:
+            self._on_clip_chosen((self.project.active_clip + 1) % count)
+
+    def _on_new_clip(self) -> None:
+        duration = self.timeline.duration_ms
+        if not duration:
+            self._say_what_is_missing()
+            return
+        # Never too short to see: at the very end the clip begins before the playhead.
+        start = min(
+            self.player.media_player.position(), max(0, duration - MIN_NEW_CLIP_MS)
+        )
+        end = min(duration, start + NEW_CLIP_MS)
+        self._change_clips(lambda: self.project.add_clip(start, end))
+        self.project.is_dirty = True
+        self.timeline_scroll.show_range(start, end)
+        self.status.showMessage("New clip. I and O set where it starts and ends.", 5000)
+
+    def _on_rename_clip(self) -> None:
+        if not self.project.clips:
+            self._say_there_are_no_clips()
+            return
+        index = self.project.active_clip
+        old = self.project.clips[index].name
+        name, accepted = QInputDialog.getText(
+            self,
+            labels.label("Rename clip"),
+            "Name, also in the file's name:",
+            text=old,
+        )
+        name = name.strip()
+        if not accepted or not name or name == old:
+            return
+        if name in [clip.name for clip in self.project.clips]:
+            self.toast.say(f"There is a clip named {name} already.")
+            return
+        self._change_clips(lambda: self.project.rename_clip(index, name))
+        self.project.is_dirty = True
+
+    def _on_remove_clip(self) -> None:
+        if not self.project.clips:
+            self._say_there_are_no_clips()
+            return
+        index = self.project.active_clip
+        name = self.project.clips[index].name
+        self._change_clips(lambda: self.project.remove_clip(index))
+        self.project.is_dirty = True
+        self.toast.say(f"Removed {name}.", action=("Undo", self._undo_project))
+
+    def _say_there_are_no_clips(self) -> None:
+        self.toast.say(
+            "No clips are marked yet.", action=("New clip", self._on_new_clip)
+        )
 
     def _setup_ui(self) -> None:
         central = QWidget(self)
@@ -1875,7 +1983,18 @@ class MainWindow(QMainWindow):
 
         threading.Thread(target=work, daemon=True).start()
 
+    def _on_render_all_clips(self) -> None:
+        if not self.project.clips:
+            self._say_there_are_no_clips()
+        elif self.render_btn.isEnabled():
+            self._keep_trim()
+            self._render(self.project.clip_list())
+
     def _on_render_video_requested(self) -> None:
+        self._render(None)
+
+    def _render(self, clips: list[Clip] | None) -> None:
+        """Render `clips` one after another, or what is open."""
         self.caption_panel.commit_active_editor()
         self.project.segments = list(self.caption_panel.segments)
         self._save_trim_points_to_project()
@@ -1901,13 +2020,17 @@ class MainWindow(QMainWindow):
         # Whatever the editor has been previewing all along.
         export_fmt = self._export_format()
 
-        trim_start_ms = self.timeline.trim_start_ms
-        trim_end_ms = max(0, self.timeline.duration_ms - self.timeline.trim_end_ms)
+        if clips is None:
+            opened = self.project.clips
+            name = opened[self.project.active_clip].name if opened else ""
+            clips = [Clip(name, self.timeline.trim_start_ms, self.timeline.trim_end_ms)]
+        duration_ms = self.timeline.duration_ms
 
         self.status.showMessage(
             f"Rendering {export_fmt} video with burned-in captions..."
         )
         self.render_btn.setEnabled(False)
+        self.render_all_btn.setEnabled(False)
         self.render_btn.setText("Rendering...")
         self.progress_bar.setRange(0, 100)
         self.progress_bar.setValue(0)
@@ -1916,8 +2039,6 @@ class MainWindow(QMainWindow):
         params = {
             "inputVideo": str(Path(source_file).resolve()),
             "segments": [s.to_dict() for s in self.project.segments],
-            "trimStartMs": trim_start_ms,
-            "trimEndMs": trim_end_ms,
             "exportFormats": [export_fmt],
             "cropStrategy": self._crop_mode(),
             "proofShortSide": self.proof_combo.currentData() or None,
@@ -1937,42 +2058,59 @@ class MainWindow(QMainWindow):
             "positionOverrides": [o.to_dict() for o in self.project.position_overrides],
         }
 
-        fut = self.core.call("burn", params)
+        left = deque(clips)
+        made: list[str] = []
+        failed: list[str] = []
 
-        def on_done(f):
-            try:
-                res = f.result()
-                output_path = ""
-                if isinstance(res, list) and res:
-                    output_path = res[0].get("captionedVideo", "")
-                    proof_path = res[0].get("proofVideo")
-                    self._last_render = {
-                        "video": output_path,
-                        "proof": proof_path,
-                        "format": export_fmt,
-                    }
-                    if proof_path:
-                        output_path += f" (proof: {os.path.basename(proof_path)})"
-                self._in_gui(lambda: self.render_btn.setEnabled(True))
-                self._in_gui(lambda: self.render_btn.setText("Render"))
-                self._in_gui(lambda: self.progress_bar.setVisible(False))
-                self._in_gui(
-                    lambda: self.status.showMessage(
-                        f"Render complete: {output_path}", 8000
-                    ),
-                )
-            except (RuntimeError, ValueError, OSError) as err:
-                err_msg = str(err)
-                self._in_gui(lambda: self.render_btn.setEnabled(True))
-                self._in_gui(lambda: self.render_btn.setText("Render"))
-                self._in_gui(lambda: self.progress_bar.setVisible(False))
-                self._in_gui(
-                    lambda msg=err_msg: self.toast.say_error(
-                        f"The video was not rendered: {msg}"
-                    ),
-                )
+        def finish() -> None:
+            self.render_btn.setEnabled(True)
+            self.render_all_btn.setEnabled(True)
+            self.render_btn.setText("Render")
+            self.progress_bar.setVisible(False)
+            if made:
+                self.status.showMessage(f"Render complete: {', '.join(made)}", 8000)
+            if failed:
+                self.toast.say_error(f"The video was not rendered: {'; '.join(failed)}")
 
-        fut.add_done_callback(on_done)
+        def render_next() -> None:
+            if self._closed:
+                return
+            if not left:
+                finish()
+                return
+            clip = left.popleft()
+            end_ms = duration_ms if clip.end_ms is None else clip.end_ms
+            fut = self.core.call(
+                "burn",
+                params
+                | {
+                    "trimStartMs": clip.start_ms or 0,
+                    "trimEndMs": max(0, duration_ms - end_ms),
+                    "outputLabel": clip.name or None,
+                },
+            )
+
+            def on_done(f) -> None:
+                try:
+                    res = f.result()
+                    if isinstance(res, list) and res:
+                        output_path = res[0].get("captionedVideo", "")
+                        proof_path = res[0].get("proofVideo")
+                        self._last_render = {
+                            "video": output_path,
+                            "proof": proof_path,
+                            "format": export_fmt,
+                        }
+                        if proof_path:
+                            output_path += f" (proof: {os.path.basename(proof_path)})"
+                        made.append(output_path)
+                except (RuntimeError, ValueError, OSError) as err:
+                    failed.append(f"{clip.name}: {err}" if clip.name else str(err))
+                self._in_gui(render_next)
+
+            fut.add_done_callback(on_done)
+
+        render_next()
 
     def _set_trim_start_here(self) -> None:
         if not self.timeline.duration_ms:
@@ -2156,6 +2294,15 @@ class MainWindow(QMainWindow):
         add(video_menu, "trim_start", press(self.player.mark_in_btn))
         add(video_menu, "trim_end", press(self.player.mark_out_btn))
         video_menu.addSeparator()
+        for command_id, run in (
+            ("new_clip", self._on_new_clip),
+            ("next_clip", self._on_next_clip),
+            ("rename_clip", self._on_rename_clip),
+            ("remove_clip", self._on_remove_clip),
+            ("render_all_clips", self._on_render_all_clips),
+        ):
+            add(video_menu, command_id, run)
+        video_menu.addSeparator()
         add(video_menu, "output_settings", self._show_output_panel)
         add(video_menu, "render_video", press(self.render_btn))
         add(video_menu, "extract_thumbnail", press(self.thumb_btn))
@@ -2327,6 +2474,27 @@ class MainWindow(QMainWindow):
             self.edit_group.addButton(button)
             joined.addWidget(button)
         row.addLayout(joined)
+        # A tab for each clip. They share the captions; the trim marks are each
+        # clip's own.
+        self.clip_tabs = ClipTabs(self)
+        self.clip_tabs.currentChanged.connect(self._on_clip_chosen)
+        self.clip_tabs.rename_requested.connect(self._on_rename_clip)
+        self.clip_tabs.remove_requested.connect(self._on_remove_clip)
+        row.addSpacing(10)
+        row.addWidget(self.clip_tabs)
+        self.new_clip_btn = QPushButton(labels.label("New clip"))
+        self.render_all_btn = QPushButton(labels.label("Render all"))
+        for button, command_id, run in (
+            (self.new_clip_btn, "new_clip", self._on_new_clip),
+            (self.render_all_btn, "render_all_clips", self._on_render_all_clips),
+        ):
+            theme.style(button, SMALL_QSS)
+            button.setFixedHeight(ROW_HEIGHT)
+            button.setToolTip(tooltip(command_id))
+            bind_button(button, command_id)
+            button.clicked.connect(run)
+            row.addWidget(button)
+        self.render_all_btn.setVisible(False)
         row.addStretch()
         for label, tip, action in (
             ("−", "Zoom out", lambda: self.timeline_scroll.zoom_by(0.8)),
@@ -2375,6 +2543,7 @@ class MainWindow(QMainWindow):
                 self.project.trim_start_ms, self.project.trim_end_ms
             )
         self._sync_play_range()
+        self._show_clips()
         if self.project.video:
             self.project.video.duration_sec = max(0, duration_ms) / 1000.0
         history = self._histories.get(self._history_key())
@@ -2383,6 +2552,8 @@ class MainWindow(QMainWindow):
             history.settle(self._snapshot())
 
     def _save_trim_points_to_project(self) -> None:
+        if not self.timeline.duration_ms:
+            return  # not known yet, and nobody can have moved the marks
         self.project.trim_start_ms = self.timeline.trim_start_ms
         self.project.trim_end_ms = self.timeline.trim_end_ms
 
@@ -2819,6 +2990,7 @@ class MainWindow(QMainWindow):
                 self.project.trim_start_ms, self.project.trim_end_ms
             )
             self._sync_play_range()
+        self._show_clips()
 
         # Trigger initial position sync
         self._on_position_changed(0)

@@ -10,12 +10,15 @@ from typing import Any
 
 from app.api.workflow import (
     CapSlapSession,
+    clips_from_csv,
+    clock_ms,
     edit_captions,
     import_transcript,
     load_captions,
+    mark_clips,
     save_captions,
 )
-from app.models.captions import DEFAULT_MAX_CAPTION_WORDS, STYLE_PRESETS
+from app.models.captions import DEFAULT_MAX_CAPTION_WORDS, STYLE_PRESETS, Clip
 
 
 def _emit_json(data: Any) -> None:
@@ -44,12 +47,14 @@ def cmd_info(args: argparse.Namespace) -> int:
             caption_count = 0
             has_captions = False
             style_info = None
+            clips: list[dict[str, Any]] = []
             if sidecar.is_file():
                 try:
                     caps = load_captions(sidecar)
                     has_captions = True
                     caption_count = len(caps.segments)
                     style_info = caps.style.to_dict()
+                    clips = [clip.to_dict() for clip in caps.clip_list()]
                 except Exception:
                     pass
 
@@ -67,6 +72,7 @@ def cmd_info(args: argparse.Namespace) -> int:
                 "hasFirstFrame": meta.get("hasFirstFrame", False),
                 "hasCaptions": has_captions,
                 "captionCount": caption_count,
+                "clips": clips,
                 "style": style_info,
             }
             if args.json:
@@ -75,6 +81,10 @@ def cmd_info(args: argparse.Namespace) -> int:
                 print(f"Video: {video_path}")
                 print(f"Sidecar: {sidecar if sidecar.is_file() else 'None'}")
                 print(f"Captions: {caption_count} cues")
+                for clip in clips:
+                    print(
+                        f"Clip: {clip['name']} {clip.get('startMs', 0)}-{clip.get('endMs', 'end')} ms"
+                    )
                 if style_info:
                     print(
                         f"Style: font={style_info.get('fontName')} "
@@ -250,6 +260,11 @@ def cmd_edit(args: argparse.Namespace) -> int:
             except json.JSONDecodeError as e:
                 raise ValueError(f"Invalid --patch-json: {e}")
 
+        clips = clips_from_csv(args.clips) if args.clips else []
+        for name, start, end in args.clip or []:
+            clips.append(Clip(name, clock_ms(start), clock_ms(end)))
+        mark_clips(captions, clips, args.remove_clip)
+
         edited = edit_captions(
             captions,
             preset=args.preset,
@@ -272,6 +287,7 @@ def cmd_edit(args: argparse.Namespace) -> int:
             "sidecarPath": str(out_path),
             "cueCount": len(edited.segments),
             "style": edited.style.to_dict(),
+            "clips": [clip.to_dict() for clip in edited.clip_list()],
             "segments": [s.to_dict() for s in edited.segments],
         }
 
@@ -316,6 +332,16 @@ def cmd_render(args: argparse.Namespace) -> int:
     try:
         captions = load_captions(sidecar)
         formats = [args.format] if args.format else ["9:16"]
+        # None is the trim as it is saved.
+        clips: list[Clip | None] = [None]
+        if args.all_clips or args.clip:
+            marked = {clip.name: clip for clip in captions.clip_list()}
+            if not marked:
+                raise ValueError("No clips are marked. Mark them with edit --clip.")
+            missing = [name for name in args.clip or [] if name not in marked]
+            if missing:
+                raise ValueError(f"There is no clip '{missing[0]}'")
+            clips = [marked[name] for name in args.clip or marked]
 
         def progress_cb(status: str, prog: float) -> None:
             if args.json_events:
@@ -331,22 +357,39 @@ def cmd_render(args: argparse.Namespace) -> int:
                     formats=formats,
                     crop=args.crop,
                 )
-            rendered = session.render(
-                video_path=video_path,
-                captions=captions,
-                formats=formats,
-                crop_strategy=args.crop,
-                proof_short_side=args.proof,
-                intro_video=args.intro,
-                outro_video=args.outro,
-                progress_callback=progress_cb,
-            )
+            rendered = []
+            failed = []
+            for clip in clips:
+                if clip and args.json_events:
+                    _emit_event("status", status="rendering_clip", clip=clip.name)
+                try:
+                    rendered += session.render(
+                        video_path=video_path,
+                        captions=captions,
+                        formats=formats,
+                        crop_strategy=args.crop,
+                        proof_short_side=args.proof,
+                        intro_video=args.intro,
+                        outro_video=args.outro,
+                        progress_callback=progress_cb,
+                        clip=clip,
+                    )
+                except Exception as exc:
+                    if clip is None:
+                        raise
+                    # The clips that did render are files now: go on and say both.
+                    failed.append({"clip": clip.name, "error": str(exc)})
 
             result = {
-                "ok": True,
+                "ok": not failed,
                 "video": str(video_path),
                 "rendered": rendered,
             }
+            if failed:
+                result["failed"] = failed
+                result["error"] = "; ".join(
+                    f"{f['clip']}: {f['error']}" for f in failed
+                )
 
             if args.json_events:
                 _emit_event("complete", **result)
@@ -359,7 +402,9 @@ def cmd_render(args: argparse.Namespace) -> int:
                     )
                     if item.get("proofVideo"):
                         print(f"  Proof copy: {item.get('proofVideo')}")
-            return 0
+                if failed:
+                    print(f"Error: {result['error']}", file=sys.stderr)
+            return 1 if failed else 0
     except Exception as exc:
         if args.json_events:
             _emit_event("error", error=str(exc))
@@ -677,6 +722,18 @@ def build_parser() -> argparse.ArgumentParser:
         "--patch-json",
         help='JSON list of segment patches [{"index": 0, "text": "...", "startMs": ..., "endMs": ...}]',
     )
+    p_edit.add_argument(
+        "--clip",
+        action="append",
+        nargs=3,
+        metavar=("NAME", "START", "END"),
+        help="Mark a clip (repeatable). Times are HH:MM:SS.mmm, MM:SS.mmm or "
+        "seconds. A name that is there gets the new range",
+    )
+    p_edit.add_argument("--clips", help="Mark the clips in a CSV: name,start,end")
+    p_edit.add_argument(
+        "--remove-clip", action="append", metavar="NAME", help="Forget a clip"
+    )
     p_edit.add_argument("--trim-start", type=int, help="Set trim start (ms)")
     p_edit.add_argument("--trim-end", type=int, help="Set trim end (ms)")
     p_edit.add_argument("--out", help="Output destination for edited sidecar")
@@ -703,6 +760,15 @@ def build_parser() -> argparse.ArgumentParser:
         type=int,
         choices=[720, 540],
         help="Also export proof video with specified short-side resolution (720 or 540)",
+    )
+    p_render.add_argument(
+        "--clip",
+        action="append",
+        metavar="NAME",
+        help="Render this clip instead of the saved trim (repeatable)",
+    )
+    p_render.add_argument(
+        "--all-clips", action="store_true", help="Render every clip, a file for each"
     )
     p_render.add_argument("--intro", help="Optional intro bumper video path")
     p_render.add_argument("--outro", help="Optional outro bumper video path")

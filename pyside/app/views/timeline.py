@@ -823,6 +823,15 @@ class TimelineScroll(QScrollArea):
         ratio = self.timeline.width() / old_width
         bar.setValue(int(anchor_x * ratio - offset))
 
+    def show_range(self, start_ms: int, end_ms: int) -> None:
+        """Zoom to a part of the video, with half of the view left around it."""
+        line = self.timeline
+        if not line.duration_ms or end_ms <= start_ms:
+            return
+        line.set_zoom(line.duration_ms / (2 * (end_ms - start_ms)))
+        middle = line.width() * (start_ms + end_ms) / 2 / line.duration_ms
+        self.horizontalScrollBar().setValue(int(middle - self.viewport().width() / 2))
+
     def fit(self) -> None:
         self.timeline.set_zoom(1.0)
         self.horizontalScrollBar().setValue(0)

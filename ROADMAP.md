@@ -14,3 +14,14 @@
 
 ## Done (verified)
 - **Agent-driven CLI/API:** Expand the current CLI beyond the timecoded clip launcher so an LLM or other agent can drive the full captioning workflow without GUI automation. Subcommands `info`, `transcribe`, `edit`, `render`, and `workflow` provide machine-readable inputs, NDJSON progress events (`--json-events`), JSON outputs (`--json`), and clean error reporting alongside the Python programmatic API (`app.api`). See `docs/api.md`.
+
+## Done, not released
+- **Transcripts made elsewhere:** SRT, WebVTT, Whisper and whisper.cpp JSON, in the app and with `tekstitys import`.
+- **Several clips from one video:** tabs in the app, `edit --clip` and `render --all-clips` on the command line. A project file has a `clips` list beside `trimStartMs` and `trimEndMs`, which hold the open clip's range for older versions.
+
+## Open
+- An older version of the app opens a project with clips, but saving there drops the list of clips. The open clip's trim stays.
+- The caption style, caption positions and the thumbnail are the video's, not each clip's.
+- Clips have not been tried with a real hour-long episode video, only with a generated one.
+- The picture stays black from opening a video until Play is pressed for the first time, also when seeking (measured with the player off screen, with every video tried; not checked in a real window).
+- A rolling YouTube WebVTT, where each caption repeats the one before, is imported with the repeats.

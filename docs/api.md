@@ -129,6 +129,9 @@ uv run tekstitys edit video.mp4 \
 - `--group-phrases`: Group single words into phrases.
 - `--replace "OLD=NEW"`: Text replacement across all cues (repeatable).
 - `--patch-json <json>`: List of segment patches by index.
+- `--clip <name> <start> <end>`: Mark a clip (repeatable). Times are `HH:MM:SS.mmm`, `MM:SS.mmm` or seconds. A name that is there gets the new range.
+- `--clips <csv>`: Mark the clips in a CSV with the columns `name,start,end`.
+- `--remove-clip <name>`: Forget a clip (repeatable). The captions stay.
 - `--trim-start <ms>` / `--trim-end <ms>`: Adjust timeline trim marks.
 
 Trim values are timeline marks from the start of the source video. During render,
@@ -153,6 +156,8 @@ uv run tekstitys render video.mp4 \
 - `--format [9:16|1:1|4:5|16:9]`: Target aspect ratio.
 - `--crop [fill|fit|start|end]`: Cropping strategy.
 - `--proof [720|540]`: Also encode a proof copy at specified resolution.
+- `--clip <name>`: Render this clip instead of the saved trim (repeatable).
+- `--all-clips`: Render every clip. The files are `<video>_<clip>_<format>.mp4`, and each result has its `clip`. If one fails the others are still made; the result then has `"ok": false` and a `failed` list, and the exit code is 1.
 - `--intro <path>`: Intro video bumper path.
 - `--outro <path>`: Outro video bumper path.
 - `--json`: Output final render paths and dimensions as JSON.
@@ -209,6 +214,20 @@ uv run tekstitys workflow video.mp4 \
 
 For Orukeet, pass `--keep-fillers` to retain filler words and repetitions in the
 transcript. By default, the composite workflow omits them.
+
+---
+
+### 6. Clips From a Whole Episode
+
+A vertical video of a whole episode and a transcript that is there already make
+several captioned clips, with nothing transcribed and no window opened. Over SSH it
+works the same:
+
+```bash
+uv run tekstitys import episode.mp4 episode.json --preset justified
+uv run tekstitys edit episode.mp4 --clip opening 0:03:20 0:03:48 --clip best 17:05.5 17:42
+uv run tekstitys render episode.mp4 --all-clips --json
+```
 
 ---
 

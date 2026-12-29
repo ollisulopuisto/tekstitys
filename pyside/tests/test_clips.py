@@ -8,12 +8,11 @@ from PySide6.QtCore import QUrl
 from PySide6.QtWidgets import QInputDialog
 from test_actions import Core
 
-from app.api import load_captions, save_captions
+from app.api import CapSlapSession, load_captions, save_captions
 from app.cli import run_cli
 from app.models.captions import CaptionSegment, CaptionsFile, Clip, ProjectState
 from app.models.changes import describe
 from app.models.project import VideoMetadata
-from app.services import media
 from app.views.main_window import MainWindow
 
 CUE = CaptionSegment(0, 2000, "hello there")
@@ -142,7 +141,8 @@ def test_undo_has_words_for_what_happens_to_clips(change, words):
 
 @pytest.fixture
 def captioned(own_video):
-    save_captions(CaptionsFile([CUE]), own_video)
+    late = CaptionSegment(2000, 4000, "and goodbye")
+    save_captions(CaptionsFile([CUE, late]), own_video)
     return own_video
 
 
@@ -217,13 +217,28 @@ def test_the_command_line_renders_each_clip_under_its_own_name(captioned, capsys
         "Hyvä alku/1": "sample_Hyvä-alku-1_9x16.mp4",
         "Best": "sample_Best_9x16.mp4",
     }
-    assert media.duration(files["Hyvä alku/1"]) == pytest.approx(1, abs=0.15)
-    assert media.duration(files["Best"]) == pytest.approx(2, abs=0.15)
+    with CapSlapSession() as session:
+        lengths = {n: session.probe(f)["duration"] for n, f in files.items()}
+    assert lengths == pytest.approx({"Hyvä alku/1": 1, "Best": 2}, abs=0.15)
 
     status, said = run(capsys, "render", captioned, "--clip", "Best")
     assert [r["clip"] for r in said["rendered"]] == ["Best"]
     # Rendering one does not open it in the editor.
     assert load_captions(captioned).active_clip == 0
+
+
+def test_a_clip_that_does_not_render_does_not_hide_those_that_did(captioned, capsys):
+    run(
+        capsys,
+        "edit",
+        captioned,
+        *("--clip", "Silent", "4.2", "4.8"),
+        *("--clip", "Best", "2", "4"),
+    )
+    status, said = run(capsys, "render", captioned, "--all-clips")
+    assert (status, said["ok"]) == (1, False)
+    assert [f["clip"] for f in said["failed"]] == ["Silent"]
+    assert [r["clip"] for r in said["rendered"]] == ["Best"]
 
 
 # --- the window ---

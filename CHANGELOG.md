@@ -9,6 +9,13 @@ and this project adheres to [Calendar Versioning](https://calver.org/) (`vYY.MM.
 
 ### Added
 
+- Several clips from one video. Each clip has a tab over the timeline, its own start
+  and end, and a name that goes into the file's name. They share the captions, so a
+  correction is in all of them. New Clip makes one from the playhead, I and O mark it,
+  and Render all makes a file of each. Projects made before open as they were.
+- The command line marks clips (`tekstitys edit --clip NAME START END`, or `--clips`
+  with a CSV) and renders them (`render --clip NAME`, `render --all-clips`). `info`
+  lists them.
 - Import transcript… in the File menu: an SRT, WebVTT, Whisper or whisper.cpp file
   becomes the captions, with the time of each word when the file has them. Nothing
   is transcribed again. You can also drop the file on the window, and a transcript
@@ -31,6 +38,7 @@ and this project adheres to [Calendar Versioning](https://calver.org/) (`vYY.MM.
 
 ### Fixed
 
+- Saving a project before the video's length was known set its trim to nothing.
 - Running from source works again after Homebrew updates ffmpeg: a copy that does not
   start is passed over, and `FFMPEG_PATH` and `FFPROBE_PATH` come first.
 - The field for words per caption was white in the dark appearance.
