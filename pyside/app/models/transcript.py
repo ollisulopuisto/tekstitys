@@ -61,10 +61,13 @@ def _from_subtitles(text: str) -> list[CaptionSegment]:
             continue
         words = []
         while i < len(lines):
-            # Some tools leave the empty line out between cues: then the next cue's
-            # number and time line are its own, not words of this one.
-            if not lines[i].strip() or _is_cue_start(lines, i):
+            if not lines[i].strip():
                 i += 1
+                break
+            # Some tools leave the empty line out between cues: then the next cue's
+            # time line, or its number and time line, are its own and not words of this
+            # one. Left where they are, for the loop above to read as a cue.
+            if _is_cue_start(lines, i):
                 break
             words += html.unescape(_TAG.sub("", lines[i])).split()
             i += 1
