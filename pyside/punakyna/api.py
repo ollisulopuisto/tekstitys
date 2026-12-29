@@ -22,17 +22,14 @@ siihen käsiksi selaimen kautta. Siksi rajapinta:
 """
 import hmac
 import json
-import os
-import secrets
 import select
-import stat
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from .pipeline import check_text, suggestions_as_dicts
-from .tokenfile import (TOKEN_PATH, TokenError, load_all_tokens,
-                        load_or_create_token)
+from .tokenfile import (TOKEN_PATH, TokenError as TokenError,
+                        load_all_tokens, load_or_create_token)
 
 MAX_BODY = 1024 * 1024  # 1 MB
 MAX_TEXT = 200_000      # merkkiä
@@ -305,12 +302,38 @@ def preflight_engine():
         ) from e
 
 
-def serve(port=8377, host='127.0.0.1', token_path=TOKEN_PATH):
-    load_or_create_token(token_path)  # varmista perus-tunnuksen olemassaolo
+def serve(port=8377, host='127.0.0.1', token_path=TOKEN_PATH, style_profile=None,
+          token=None, exit_with_parent=False):
+    """Käynnistä paikallinen rajapinta.
+
+    token: sovelluksen sisäinen kertatunnus (--token-stdin). Silloin vain se
+    kelpaa, tunnustiedostoa ei luoda ja ensimmäinen stdout-rivi on JSON
+    {"punakyna": "ready", "port": N}, jotta käynnistävä sovellus tietää
+    portin (myös --port 0 eli vapaa portti).
+    exit_with_parent: sammu, kun stdin sulkeutuu.
+    """
+    check_kwargs = {'style_profile': style_profile} if style_profile else {}
+    if token is None:
+        load_or_create_token(token_path)  # varmista perus-tunnuksen olemassaolo
     preflight_engine()
-    srv = make_server(port=port, host=host,
-                      tokens_provider=lambda: load_all_tokens(
-                          fallback_path=token_path))
-    print(f'Punakynä kuuntelee osoitteessa http://{srv.server_address[0]}:{srv.server_address[1]} (vain loopback)')
-    print(f'Tunnus: {Path(token_path)} (oikeudet 0600) - sovitukset lukevat sen sieltä.')
-    srv.serve_forever()
+    if token is not None:
+        srv = make_server(port=port, host=host, token=token, **check_kwargs)
+        print(json.dumps({'punakyna': 'ready', 'port': srv.server_address[1]}), flush=True)
+    else:
+        srv = make_server(port=port, host=host,
+                          tokens_provider=lambda: load_all_tokens(
+                              fallback_path=token_path), **check_kwargs)
+        print(f'Punakynä kuuntelee osoitteessa http://{srv.server_address[0]}:{srv.server_address[1]} (vain loopback)')
+        print(f'Tunnus: {Path(token_path)} (oikeudet 0600) - sovitukset lukevat sen sieltä.')
+    if exit_with_parent:
+        def watch_parent():
+            import sys
+            # Lukee kunnes stdin sulkeutuu: käynnistänyt sovellus lopetti.
+            while sys.stdin.readline():
+                pass
+            srv.shutdown()
+        threading.Thread(target=watch_parent, name='punakyna-parent-watch', daemon=True).start()
+    try:
+        srv.serve_forever()
+    finally:
+        srv.server_close()

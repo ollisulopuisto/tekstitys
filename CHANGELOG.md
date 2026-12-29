@@ -26,6 +26,8 @@ and this project adheres to [Calendar Versioning](https://calver.org/) (`vYY.MM.
   video in their own letters. Chosen from the font menu, they came out in Helvetica.
 - Proofreading works in an app run from source on a Mac with Homebrew's Voikko. It
   said that Finnish proofreading was unavailable.
+- Proofreading has the newest Punakynä. It also finds missing commas before a
+  subordinate clause and long numbers without their groups.
 - The font Schibsted Grotesk, the headline font of Vikasietotila.
 - Import transcript… in the File menu: an SRT, WebVTT, Whisper or whisper.cpp file
   becomes the captions, with the time of each word when the file has them. Nothing

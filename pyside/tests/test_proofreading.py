@@ -144,40 +144,28 @@ def test_native_engine_when_available():
     ],
 )
 def test_negation_replacements_preserve_finnish_letters(text, expected):
-    from punakyna.rules import _Tok, check_negation_agreement
-
-    words = text.split()
-    tokens = [
-        _Tok(words[0], 0, len(words[0]), None),
-        _Tok(words[1], len(words[0]) + 1, len(text), None),
-    ]
-    findings = check_negation_agreement(text, 0, tokens)
-    assert len(findings) == 1
-    assert findings[0].replacements == [expected]
+    rows = p.check_snapshot((p.Cue(f"{text} tiedä sitä."),), "errors")
+    found = [i.replacements for i in rows[0] if text[i.start : i.end] in text.split()]
+    assert (expected,) in found
 
 
 def test_correct_accented_negation_is_not_an_error():
-    from punakyna.rules import _Tok, check_negation_agreement
-
-    assert (
-        check_negation_agreement(
-            "He eivät", 0, [_Tok("He", 0, 2, None), _Tok("eivät", 3, 8, None)]
-        )
-        == []
-    )
+    assert p.check_snapshot((p.Cue("He eivät tiedä sitä."),), "errors") == ((),)
 
 
 def test_hardened_typography_patterns_keep_matches():
-    from punakyna.rules import _ORDINAL_BEFORE, _RE_PERCENT, _RE_CURRENCY
+    from punakyna.rules import _RE_CURRENCY, _RE_ORD_BEFORE, _RE_PERCENT, _RE_UNIT_SP
     from punakyna.style import excluded_text
 
-    assert _ORDINAL_BEFORE.search("34.  ")
-    assert not _ORDINAL_BEFORE.search("0" * 100000)
+    assert _RE_ORD_BEFORE.search("34.  ")
+    assert not _RE_ORD_BEFORE.search("0" * 100000)
     assert _RE_PERCENT.search("10%").group(1) == "10"
     assert _RE_PERCENT.search("10,50%").group(1) == "10,50"
     assert not _RE_PERCENT.search("0" * 100000)
     assert _RE_CURRENCY.search("10,50€").group(1) == "10,50"
     assert not _RE_CURRENCY.search("0" * 100000)
+    assert _RE_UNIT_SP.search("10,5kg").group(1, 2) == ("10,5", "kg")
+    assert not _RE_UNIT_SP.search("0" * 100000)
     assert excluded_text("hello\n   > quoted")
     assert not excluded_text("\n" * 100000)
 

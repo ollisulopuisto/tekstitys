@@ -14,7 +14,7 @@ import ctypes.util
 import os
 import sys
 from dataclasses import dataclass, field
-from typing import List, Optional
+from typing import List
 
 VOIKKO_OPT_ACCEPT_UNFINISHED_PARAGRAPHS_IN_GC = 14
 
@@ -42,7 +42,7 @@ CODE_MESSAGES = {
 }
 
 
-@dataclass
+@dataclass(slots=True)
 class GcError:
     code: int
     start: int  # merkkisijainti (UCS-4/merkki, kuten rajapinnassa)
@@ -218,40 +218,46 @@ def discover_dict_path(libfile=None):
 
 
 class VoikkoGC:
-    def __init__(self, lang='fi', lib_path=None, dict_path=None):
-        lib_path = lib_path or os.environ.get('PUNAKYNA_LIBVOIKKO_PATH')
-        self._libfile = (_resolve_libfile(lib_path) if lib_path
-                         else discover_libfile())
-        dict_path = (dict_path
-                     or os.environ.get('PUNAKYNA_VOIKKO_DICTIONARY_PATH')
-                     or discover_dict_path(self._libfile))
-        self._lib = load_voikko_library(self._libfile)
-        L = self._lib
-        L.voikkoInit.argtypes = [C.POINTER(C.c_char_p), C.c_char_p, C.c_char_p]
-        L.voikkoInit.restype = C.c_void_p
-        L.voikkoTerminate.argtypes = [C.c_void_p]
-        L.voikkoTerminate.restype = None
-        L.voikkoSetBooleanOption.argtypes = [C.c_void_p, C.c_int, C.c_int]
-        L.voikkoSetBooleanOption.restype = C.c_int
+    def __init__(self, lang='fi', lib_path=None, dict_path=None, handle=None, lib=None):
+        if handle is not None and lib is not None:
+            self._libfile = None
+            self._lib = L = lib
+            self._h = handle
+            self._owns_handle = False
+        else:
+            lib_path = lib_path or os.environ.get('PUNAKYNA_LIBVOIKKO_PATH')
+            self._libfile = (_resolve_libfile(lib_path) if lib_path
+                             else discover_libfile())
+            dict_path = (dict_path
+                         or os.environ.get('PUNAKYNA_VOIKKO_DICTIONARY_PATH')
+                         or discover_dict_path(self._libfile))
+            self._lib = L = load_voikko_library(self._libfile)
+            self._owns_handle = True
         L.voikkoNextGrammarErrorCstr.argtypes = [C.c_void_p, C.c_char_p, C.c_size_t, C.c_size_t, C.c_int]
         L.voikkoNextGrammarErrorCstr.restype = C.c_void_p
         L.voikkoGetGrammarErrorCode.argtypes = [C.c_void_p]
         L.voikkoGetGrammarErrorCode.restype = C.c_int
         L.voikkoGetGrammarErrorStartPos.argtypes = [C.c_void_p]
         L.voikkoGetGrammarErrorStartPos.restype = C.c_size_t
-        
         L.voikkoGetGrammarErrorLength.argtypes = [C.c_void_p]
         L.voikkoGetGrammarErrorLength.restype = C.c_size_t
         L.voikkoGetGrammarErrorSuggestions.argtypes = [C.c_void_p]
         L.voikkoGetGrammarErrorSuggestions.restype = C.POINTER(C.c_char_p)
         L.voikkoFreeGrammarError.argtypes = [C.c_void_p]
         L.voikkoFreeGrammarError.restype = None
-        err = C.c_char_p()
-        self._h = L.voikkoInit(C.byref(err), lang.encode('utf-8'),
-                               dict_path.encode('utf-8') if dict_path else None)
-        if err.value is not None:
-            raise RuntimeError('voikkoInit failed: ' + err.value.decode('utf-8'))
-        L.voikkoSetBooleanOption(self._h, VOIKKO_OPT_ACCEPT_UNFINISHED_PARAGRAPHS_IN_GC, 1)
+        if self._owns_handle:
+            L.voikkoInit.argtypes = [C.POINTER(C.c_char_p), C.c_char_p, C.c_char_p]
+            L.voikkoInit.restype = C.c_void_p
+            L.voikkoTerminate.argtypes = [C.c_void_p]
+            L.voikkoTerminate.restype = None
+            L.voikkoSetBooleanOption.argtypes = [C.c_void_p, C.c_int, C.c_int]
+            L.voikkoSetBooleanOption.restype = C.c_int
+            err = C.c_char_p()
+            self._h = L.voikkoInit(C.byref(err), lang.encode('utf-8'),
+                                   dict_path.encode('utf-8') if dict_path else None)
+            if err.value is not None:
+                raise RuntimeError('voikkoInit failed: ' + err.value.decode('utf-8'))
+            L.voikkoSetBooleanOption(self._h, VOIKKO_OPT_ACCEPT_UNFINISHED_PARAGRAPHS_IN_GC, 1)
 
     def check(self, text: str) -> List[GcError]:
         """Koko teksti; palauttaa virheet merkkisijainneilla (python-merkit)."""
@@ -282,7 +288,8 @@ class VoikkoGC:
 
     def close(self):
         if getattr(self, '_h', None):
-            self._lib.voikkoTerminate(self._h)
+            if getattr(self, '_owns_handle', True):
+                self._lib.voikkoTerminate(self._h)
             self._h = None
 
     def __del__(self):

@@ -4,7 +4,7 @@ Sources and limits: docs/style-advice.md. No network/model calls.
 """
 from dataclasses import dataclass
 import re
-from .rules import Suggestion
+from .rules import Suggestion, _analyze
 
 
 @dataclass(frozen=True)
@@ -85,9 +85,7 @@ def check_style(sentence, offset, tokens, voikko, cache, profile):
     for tok in tokens:
         if not tok.is_word:
             continue
-        if tok.text not in cache:
-            cache[tok.text] = voikko.analyze(tok.text)
-        analyses = cache[tok.text]
+        analyses = _analyze(voikko, tok.text, cache)
         verbs = [a for a in analyses if a.get('CLASS') == 'teonsana'
                  and a.get('PERSON') and a.get('MOOD') not in ('A-infinitive', 'E-infinitive', 'MA-infinitive')]
         # Only morphologically unanimous passive finite forms. Ambiguous
