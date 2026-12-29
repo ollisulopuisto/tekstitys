@@ -1,16 +1,24 @@
 """Several clips from one video: they share its captions, and each has its own range."""
 
+import base64
 import json
 from pathlib import Path
 
 import pytest
 from PySide6.QtCore import QUrl
+from PySide6.QtGui import QImage
 from PySide6.QtWidgets import QInputDialog
 from test_actions import Core
 
 from app.api import CapSlapSession, load_captions, save_captions
 from app.cli import run_cli
-from app.models.captions import CaptionSegment, CaptionsFile, Clip, ProjectState
+from app.models.captions import (
+    CaptionSegment,
+    CaptionsFile,
+    CaptionStyle,
+    Clip,
+    ProjectState,
+)
 from app.models.changes import describe
 from app.models.project import VideoMetadata
 from app.views.main_window import MainWindow
@@ -417,3 +425,102 @@ def test_a_clip_that_fails_does_not_stop_the_others(qtbot, window):
     qtbot.waitUntil(window.render_btn.isEnabled, timeout=2000)
     assert "Clip 1" in window.toast.label.text()
     assert "disk full" in window.toast.label.text()
+
+
+# --- the progress bar ---
+
+
+def test_the_progress_bar_is_part_of_the_style_and_off_unless_chosen(captioned, capsys):
+    assert load_captions(captioned).style.progress_bar is False
+    run(capsys, "edit", captioned, "--progress-bar")
+    assert load_captions(captioned).style.progress_bar is True
+    # A preset is a look of its own; the flag beside it still counts.
+    run(capsys, "edit", captioned, "--preset", "karaoke", "--progress-bar")
+    assert load_captions(captioned).style.progress_bar is True
+    run(capsys, "edit", captioned, "--no-progress-bar")
+    assert load_captions(captioned).style.progress_bar is False
+
+
+def lit(color):
+    return color.red() > 180 and color.green() > 180 and color.blue() < 110
+
+
+def bar_at(video, seconds, y_pct):
+    """How far along the bar the picture is yellow, from 0 to 1."""
+    with CapSlapSession() as session:
+        frame = session.client.call(
+            "extractFrame", {"videoPath": str(video), "timeMs": round(seconds * 1000)}
+        ).result(timeout=30)
+    image = QImage.fromData(base64.b64decode(frame["imageData"].split(",", 1)[1]))
+    y = round(image.height() * y_pct / 100)
+    return sum(lit(image.pixelColor(x, y)) for x in range(image.width())) / (
+        image.width() * 0.86
+    )
+
+
+def test_the_bar_follows_the_clip_and_not_the_whole_video(captioned, capsys):
+    run(
+        capsys,
+        "edit",
+        captioned,
+        "--progress-bar",
+        *("--style-json", '{"progressYPct": 20}'),
+        *("--clip", "Best", "2", "4"),
+    )
+    _, said = run(capsys, "render", captioned, "--clip", "Best")
+    video = said["rendered"][0]["captionedVideo"]
+    assert bar_at(video, 0.1, 20) < 0.15
+    assert bar_at(video, 1.0, 20) == pytest.approx(0.5, abs=0.08)
+    assert bar_at(video, 1.9, 20) > 0.85
+
+
+def test_the_window_shows_the_bar_and_sends_it_to_the_render(window):
+    panel = window.caption_panel
+    panel.chk_progress.setChecked(True)
+    panel.slider_progress.setValue(30)
+    style = window.project.style
+    assert (style.progress_bar, style.progress_y_pct) == (True, 30)
+    at(window, 10_000)
+    window.new_clip_btn.click()
+    canvas = window.player.canvas
+    window._on_position_changed(10_000 + 15_000)
+    assert canvas.progress == pytest.approx(0.25)
+    window._on_position_changed(5_000)  # before the clip
+    assert canvas.progress == 0
+    window._on_position_changed(200_000)
+    assert canvas.progress == 1
+
+    window._on_position_changed(10_000 + 30_000)
+    rect = canvas._get_canvas_rect()
+    picture = canvas.grab().toImage()
+    scale = picture.width() / canvas.width()
+    y = round((rect.top() + rect.height() * 0.30) * scale)
+
+    def at_share(share):
+        x = round((rect.left() + rect.width() * share) * scale)
+        return picture.pixelColor(x, y)
+
+    assert lit(at_share(0.3)) and not lit(at_share(0.7))
+
+    window.render_btn.setEnabled(True)
+    window._on_render_video_requested()
+    assert window.core.last("burn")[0]["progressBar"] == {
+        "yPct": 30.0,
+        "color": style.progress_color,
+        "trackColor": style.progress_track_color,
+    }
+    panel.chk_progress.setChecked(False)
+    window.render_btn.setEnabled(True)
+    window._on_render_video_requested()
+    assert window.core.last("burn")[0]["progressBar"] is None
+
+
+def test_a_saved_style_brings_its_bar(window):
+    panel = window.caption_panel
+    panel.set_style(CaptionStyle(progress_bar=True, progress_y_pct=48.0))
+    assert panel.chk_progress.isChecked()
+    assert panel.slider_progress.value() == 48
+    assert panel.slider_progress.isEnabled()
+    panel.set_style(CaptionStyle())
+    assert not panel.chk_progress.isChecked()
+    assert not panel.slider_progress.isEnabled()

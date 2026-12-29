@@ -4195,6 +4195,25 @@ mod tests_proof_copy {
     }
 
     #[test]
+    fn the_progress_bar_runs_from_the_clips_start_to_its_end() {
+        let bar: crate::types::ProgressBarParams = serde_json::from_value(
+            serde_json::json!({"yPct": 50.0, "color": "#ffff00", "trackColor": "#8a8a8a"}),
+        )
+        .unwrap();
+        let events = progress_bar_events(1080, 1920, &bar, 61_500);
+        // A track the whole way, and over it the part that has been played.
+        let lines: Vec<&str> = events.lines().collect();
+        assert_eq!(lines.len(), 2);
+        assert!(lines.iter().all(|l| l.contains("0:00:00.00,0:01:01.50")));
+        assert!(!lines[0].contains(r"\t(") && lines[0].contains(r"\1c&H8A8A8A&"));
+        assert!(lines[1].contains(r"\fscx0\t(0,61500,\fscx100)"), "{}", lines[1]);
+        assert!(lines[1].contains(r"\1c&H00FFFF&"), "{}", lines[1]);
+        // As far from the sides as the captions, and centred on its height.
+        let side = horizontal_margin(1080);
+        assert!(lines[1].contains(&format!(r"\pos({side},952)")), "{}", lines[1]);
+    }
+
+    #[test]
     fn a_clip_has_its_name_in_the_file_name() {
         let base = |label| output_base("/v/talk", label);
         assert_eq!(base(None), "/v/talk");
