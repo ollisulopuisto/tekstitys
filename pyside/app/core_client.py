@@ -27,6 +27,39 @@ CHOOSES_A_PROGRAM = (
     "FFPROBE_PATH",
 )
 
+# Where Homebrew and others put ffmpeg. ffmpeg-full first: only it has libass.
+INSTALLED = (
+    Path("/opt/homebrew/opt/ffmpeg-full/bin"),
+    Path("/opt/homebrew/bin"),
+    Path("/usr/local/bin"),
+)
+
+
+def _starts(program: Path) -> bool:
+    if not (program.is_file() and os.access(program, os.X_OK)):
+        return False
+    try:
+        return (
+            subprocess.run(
+                [str(program), "-version"],
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=15,
+            ).returncode
+            == 0
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def _first_that_starts(name: str, chosen: str | None, bundled: Path) -> str | None:
+    """The person's own choice, the copy beside the core, then an installed one."""
+    file = f"{name}.exe" if os.name == "nt" else name
+    candidates = [Path(chosen)] if chosen else []
+    candidates += [folder / file for folder in (bundled, *INSTALLED)]
+    return next((str(c) for c in candidates if _starts(c)), None)
+
 
 class CoreClient(QObject):
     """
@@ -162,32 +195,23 @@ class CoreClient(QObject):
         else:
             rust_bin = project_root / "bin"
 
-        ffmpeg_candidates = [
-            rust_bin / ("ffmpeg.exe" if os.name == "nt" else "ffmpeg"),
-            Path("/opt/homebrew/opt/ffmpeg-full/bin/ffmpeg"),
-            Path("/opt/homebrew/bin/ffmpeg"),
-            Path("/usr/local/bin/ffmpeg"),
-        ]
-        ffmpeg_path = None
-        for candidate in ffmpeg_candidates:
-            if candidate.exists() and os.access(candidate, os.X_OK):
-                ffmpeg_path = str(candidate)
-                break
-
+        # Point the core straight at programs that start, rather than relying on
+        # its own exe-relative guessing. A copy in rust/bin can be there and yet
+        # not start: a Homebrew update takes away the libraries it was linked to.
+        chosen = not getattr(sys, "frozen", False)
+        ffmpeg_path = _first_that_starts(
+            "ffmpeg", env.get("FFMPEG_PATH") if chosen else None, rust_bin
+        )
         if ffmpeg_path:
             env["FFMPEG_PATH"] = ffmpeg_path
             env["PATH"] = (
                 f"{os.path.dirname(ffmpeg_path)}{os.pathsep}{env.get('PATH', '')}"
             )
-
-        # Point the core straight at rust/bin's ffprobe and
-        # rust/src/fonts explicitly, rather than relying on its own
-        # exe-relative guessing — which assumes a specific bundle layout
-        # (core and a sibling bin/) that a packaged build may not match.
-        # This is the one thing this launcher actually knows for certain.
-        ffprobe_candidate = rust_bin / ("ffprobe.exe" if os.name == "nt" else "ffprobe")
-        if ffprobe_candidate.exists() and os.access(ffprobe_candidate, os.X_OK):
-            env["FFPROBE_PATH"] = str(ffprobe_candidate)
+        ffprobe_path = _first_that_starts(
+            "ffprobe", env.get("FFPROBE_PATH") if chosen else None, rust_bin
+        )
+        if ffprobe_path:
+            env["FFPROBE_PATH"] = ffprobe_path
 
         fonts_dir = rust_bin.parent / "src" / "fonts"
         if fonts_dir.is_dir():
