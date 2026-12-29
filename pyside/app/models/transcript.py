@@ -39,18 +39,35 @@ def _clock_ms(clock: str) -> int:
     return _ms(seconds * 1000 + int(part.ljust(3, "0")))
 
 
+def _is_cue_start(lines: list[str], at: int) -> bool:
+    """Whether line `at` begins a cue: a time line, or a number and a time line."""
+    if _TIMES.match(lines[at]):
+        return True
+    return (
+        lines[at].strip().isdigit()
+        and at + 1 < len(lines)
+        and bool(_TIMES.match(lines[at + 1]))
+    )
+
+
 def _from_subtitles(text: str) -> list[CaptionSegment]:
     segments = []
-    lines = iter(text.splitlines())
-    for line in lines:
-        times = _TIMES.match(line)
+    lines = text.splitlines()
+    i = 0
+    while i < len(lines):
+        times = _TIMES.match(lines[i])
+        i += 1
         if not times:
             continue
         words = []
-        for spoken in lines:
-            if not spoken.strip():
+        while i < len(lines):
+            # Some tools leave the empty line out between cues: then the next cue's
+            # number and time line are its own, not words of this one.
+            if not lines[i].strip() or _is_cue_start(lines, i):
+                i += 1
                 break
-            words += html.unescape(_TAG.sub("", spoken)).split()
+            words += html.unescape(_TAG.sub("", lines[i])).split()
+            i += 1
         segments.append(
             CaptionSegment(_clock_ms(times[1]), _clock_ms(times[2]), " ".join(words))
         )

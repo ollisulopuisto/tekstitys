@@ -55,6 +55,8 @@ and this project adheres to [Calendar Versioning](https://calver.org/) (`vYY.MM.
 - Running from source works again after Homebrew updates ffmpeg: a copy that does not
   start is passed over, and `FFMPEG_PATH` and `FFPROBE_PATH` come first.
 - The field for words per caption was white in the dark appearance.
+- A subtitle file that has no empty line between its cues is imported as its cues are,
+  not with the next cue's number and time line among the words of the one before it.
 
 ## [v26.12.28.1] - 2026-12-28
 
