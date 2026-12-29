@@ -26,6 +26,8 @@ _ANY_HEADING = re.compile(r"#{1,6}(\s|$)")
 # also counts: they have never been shown any entry).
 QSETTINGS_KEY = "whatsnew/lastSeen"
 
+BUNDLE_ID = "com.tekstitys.app"  # as in tekstitys.spec
+
 
 def changelog_path() -> Path | None:
     """Where CHANGELOG.md lives: beside the package in the PyInstaller
@@ -105,7 +107,8 @@ def current_version(entries: list[tuple[str, list[str]]]) -> str | None:
 
 def packaged_version(app_dir: str | None = None) -> str | None:
     """The version the bundle was packaged with (CFBundleShortVersionString),
-    or None in development runs where no Info.plist exists.
+    or None in development runs: no Info.plist there, or that of the Python that
+    runs the app (on a Mac it is in a bundle of its own).
 
     Release CI can tag a version newer than the latest changelog heading, so
     the packaged metadata is the authoritative source for the installed build;
@@ -120,9 +123,12 @@ def packaged_version(app_dir: str | None = None) -> str | None:
     info = Path(app_dir).parent / "Info.plist"
     try:
         with info.open("rb") as handle:
-            version = plistlib.load(handle).get("CFBundleShortVersionString")
+            bundle = plistlib.load(handle)
     except (OSError, ValueError):
         return None
+    if bundle.get("CFBundleIdentifier") != BUNDLE_ID:
+        return None
+    version = bundle.get("CFBundleShortVersionString")
     return version if isinstance(version, str) and version else None
 
 
