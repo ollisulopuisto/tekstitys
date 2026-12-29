@@ -311,6 +311,34 @@ mod tests {
     }
 
     #[test]
+    fn every_name_of_a_bundled_font_is_burned_with_one_libass_knows() {
+        // libass looks for a family or a full name (1, 4) and never for the
+        // typographic family (16) the font menu shows: "Montserrat" was
+        // measured as Montserrat Black and burned in Helvetica.
+        let mut only_in_the_menu = 0;
+        for entry in std::fs::read_dir(fonts_dir().unwrap()).unwrap().flatten() {
+            let Ok(data) = std::fs::read(entry.path()) else { continue };
+            let Ok(face) = ttf_parser::Face::parse(&data, 0) else { continue };
+            let names = |ids: &[u16]| -> Vec<String> {
+                face.names()
+                    .into_iter()
+                    .filter(|n| ids.contains(&n.name_id))
+                    .filter_map(|n| n.to_string())
+                    .collect()
+            };
+            let known = names(&[1, 4]);
+            for shown in names(&[1, 4, 16]) {
+                only_in_the_menu += usize::from(!known.contains(&shown));
+                let burned = libass_name(&shown);
+                assert!(known.contains(&burned), "{shown} is burned as {burned}");
+            }
+        }
+        assert!(only_in_the_menu > 0);
+        // One of the computer's own fonts goes as it is.
+        assert_eq!(libass_name("Helvetica Neue"), "Helvetica Neue");
+    }
+
+    #[test]
     fn test_fast_advances_and_fallback() {
         let m = metrics_for("Montserrat Black").expect("bundled font should load");
 
