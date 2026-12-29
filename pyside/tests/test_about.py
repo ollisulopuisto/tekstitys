@@ -41,14 +41,17 @@ def test_about_dialog_names_the_app_and_version(qtbot, monkeypatch):
     assert "Tekstitys" in text and "Version v" in text
 
 
-def _fake_bundle(tmp_path, version):
+def _fake_bundle(tmp_path, version, identifier="com.tekstitys.app"):
     """A minimal .app layout: Contents/MacOS next to Contents/Info.plist."""
     macos = tmp_path / "Contents" / "MacOS"
     macos.mkdir(parents=True)
     import plistlib
 
     with (tmp_path / "Contents" / "Info.plist").open("wb") as handle:
-        plistlib.dump({"CFBundleShortVersionString": version}, handle)
+        plistlib.dump(
+            {"CFBundleIdentifier": identifier, "CFBundleShortVersionString": version},
+            handle,
+        )
     return str(macos)
 
 
@@ -87,3 +90,38 @@ def test_about_prefers_the_packaged_version_over_the_changelog(
     text = shown[0][1]
     assert "v26.11.20.1" in text
     assert changelog_version not in text
+
+
+def test_the_version_of_whatever_runs_the_app_is_not_the_apps(
+    tmp_path, qtbot, monkeypatch
+):
+    """From source on a Mac, the program that runs is Python, in a bundle of its own:
+    the app called itself version 3.15.3, and a test version's tests failed."""
+    from app.services import whatsnew
+
+    macos = _fake_bundle(tmp_path, "3.15.3", "org.python.python")
+    window = MainWindow()
+    qtbot.addWidget(window)
+    monkeypatch.setattr(QApplication, "applicationDirPath", staticmethod(lambda: macos))
+    assert whatsnew.packaged_version() is None
+    for version in ("v26.12.26.1", "v26.12.26.1.57"):
+        assert whatsnew.shown_name(version) == version
+    said = []
+    monkeypatch.setattr(
+        QMessageBox, "about", staticmethod(lambda *args: said.append(args[2]))
+    )
+    monkeypatch.setattr(
+        window, "_whats_new_entries", lambda: [("v26.12.26.1.57", ["new"])]
+    )
+    window._show_about()
+    assert "Version v26.12.26.1.57<" in said[0]
+
+
+def test_the_app_knows_its_own_bundle():
+    """The name it looks for is the name it is packaged with."""
+    from pathlib import Path
+
+    from app.services import whatsnew
+
+    spec = (Path(__file__).resolve().parents[1] / "tekstitys.spec").read_text()
+    assert f'bundle_identifier="{whatsnew.BUNDLE_ID}"' in spec
