@@ -181,7 +181,7 @@ _RE_ABBR = re.compile(r'(?<![\w.-])(esim|jne|tms|yms|huom|ks)(?![\w.:-])', re.I)
 _RE_ABBR_NODOT = re.compile(r'(?<![\w.])(klo|nro|hlö)\.(?=\s+\S)', re.I)
 _RE_NUMG5 = re.compile(r'(?<![\w.,:;/\-=+*\^(#])([1-9]\d{4,8})(?!\d)(?![.,:;/\-]\d)')
 _RE_NUMG4 = re.compile(r'(?<![\w.,:;/\-=+*\^(#])([1-9]\d{3})(?=' + _DEC_UNITS + r'(?![\w]))')
-_RE_NUMG_COMP = re.compile(r'\s*-[a-zåäö]')
+_RE_NUMG_COMP = re.compile(r'\s*+-[a-zåäö]')
 _RE_SS_VV = re.compile(r'(?<![\w.])(ss|vv)(\.)(?![\w])')
 _RE_QUOTE = re.compile(r'(?<!\d)"(?!\d)')
 _RE_RANGE = re.compile(r'(?<![\w\u2013.%-])(\d{1,4})-(\d{1,4})(?!-\d|[\w\u2013])')
@@ -190,7 +190,7 @@ _RE_ID_SUF = re.compile(r'-(numero|tunnus|nro|koodi)$')
 _RE_DATE_ISO = re.compile(r'(?<![\w/.-])(\d{4})-(\d{2})-(\d{2})(?![\w/-]|[ T]\d{2}[:.]\d{2})')
 _RE_DATE_SLASH = re.compile(r'(?<![\w/.])(\d{1,2})/(\d{1,2})/(\d{4})(?![\w/])')
 _RE_COMMA_SP = re.compile(r'(?<=[A-Za-zÅÄÖåäö])(,)(?=[A-Za-zÅÄÖåäö])')
-_RE_SP_BEFORE = re.compile(r'(?<=[A-Za-zÅÄÖåäö)\]”"])([ \t]+)([?!;:])(?![)DPp(\[/\\\-=])|(?<=[A-Za-zÅÄÖåäö)\]”"])([ \t]+)(\.)(?![\w.])')
+_RE_SP_BEFORE = re.compile(r'(?<=[A-Za-zÅÄÖåäö)\]”"])(?<![ \t])([ \t]++)([?!;:])(?![)DPp(\[/\\\-=])|(?<=[A-Za-zÅÄÖåäö)\]”"])(?<![ \t])([ \t]++)(\.)(?![\w.])')
 _RE_PUNCT_SP = re.compile(r'(?<=[A-Za-zÅÄÖåäö0-9])([?!])(?=[A-Za-zÅÄÖåäö])')
 _PRON_GEN_POSS = (
     ('minä', 'minun', 'ni', 'ni'), ('sinä', 'sinun', 'si', 'si'), ('hän', 'hänen', 'an', 'än'),
@@ -211,9 +211,9 @@ _POSTP_PRON = {
     for nom, gen, sb, sf in _PRON_GEN_POSS
 }
 _POSTP_KEYS = _fs('kanssa mielestä luona luokse puolella puolesta takia vuoksi jälkeen edessä takana mukaan alla')
-_RE_NUM_HY = re.compile(r'(?<!\w)(\d*0)[ \t]+(luvu(?:lla|lle|lta|ssa|sta|n|t|ja|ina|issa|ista|ihin|illa|ille|ilta)|luku)(?![\w])|(?<!\w)(\d+)[ \t]+(vuotia(?:s|an|at|ita|iden|ana|aksi|alla|alle|alta|assa|asta)|vuotin(?:en|sen)|vuotis[a-zåäö]*)(?!\w)')
-_RE_PAREN_L = re.compile(r'\(([ \t]+)(?=[^)\s])')
-_RE_PAREN_R = re.compile(r'(?<=[^(\s])([ \t]+)\)')
+_RE_NUM_HY = re.compile(r'(?<!\w)(\d++(?<=0))[ \t]++(luvu(?:lla|lle|lta|ssa|sta|n|t|ja|ina|issa|ista|ihin|illa|ille|ilta)|luku)(?![\w])|(?<!\w)(\d++)[ \t]++(vuotia(?:s|an|at|ita|iden|ana|aksi|alla|alle|alta|assa|asta)|vuotin(?:en|sen)|vuotis[a-zåäö]*)(?!\w)')
+_RE_PAREN_L = re.compile(r'\(([ \t]++)(?=[^)\s])')
+_RE_PAREN_R = re.compile(r'(?<=[^(\s])(?<![ \t])([ \t]++)\)')
 _RE_DASH_HY = re.compile(r'(?<=[^\s+\-*/=(])( - )(?=[^\s+\-*/=0-9])')
 
 

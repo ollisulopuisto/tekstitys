@@ -170,6 +170,36 @@ def test_hardened_typography_patterns_keep_matches():
     assert not excluded_text("\n" * 100000)
 
 
+@pytest.mark.parametrize(
+    "text, rule",
+    [
+        ("Tule tänne  !", "TYPO_SPACE_BEFORE_PUNCT"),
+        ("Se loppui .", "TYPO_SPACE_BEFORE_PUNCT"),
+        ("Talo (  punainen) paloi", "TYPO_PAREN_SPACE"),
+        ("Talo (punainen  ) paloi", "TYPO_PAREN_SPACE"),
+        ("Se oli 1980  luvulla", "TYPO_NUM_HYPHEN"),
+        ("Hän on 15 vuotias", "TYPO_NUM_HYPHEN"),
+        ("Hinta oli 40719", "TYPO_NUMBER_GROUP"),
+    ],
+)
+def test_hardened_spacing_patterns_keep_matches(text, rule):
+    from punakyna.rules import check_typography
+
+    found = check_typography(text, 0, clock=True) + check_typography(text, 0)
+    assert [f.rule for f in found] == [rule]
+
+
+def test_long_runs_of_one_character_are_checked_quickly():
+    from punakyna.rules import check_typography
+
+    start = time.monotonic()
+    for run in (" ", "\t", "0", "1"):
+        for text in (f"a{run * 50000}b?)", f"12345{run * 50000}b vuot luvu ?)"):
+            check_typography(text, 0, clock=True)
+            check_typography(text, 0)
+    assert time.monotonic() - start < 5
+
+
 def test_the_bundled_library_is_set_up_before_the_first_check(monkeypatch):
     order = []
     monkeypatch.setattr(p, "configure_bundle", lambda: order.append("set up"))
