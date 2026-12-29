@@ -38,6 +38,8 @@ GOOD = {
     "trimStartMs": 100,
     "trimEndMs": 1900,
     "thumbnail": {"timeMs": 500, "title": "Hello"},
+    "clips": [{"name": "A", "startMs": 100, "endMs": 1900}],
+    "activeClip": 0,
 }
 ODD = (None, "x", "65 px", [], ["x"], {}, {"a": 1}, True, -1, 10**400)
 ODD += (1e300, math.inf, -math.inf, math.nan)

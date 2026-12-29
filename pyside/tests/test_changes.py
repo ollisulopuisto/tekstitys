@@ -8,6 +8,7 @@ from app.models.captions import (
     CaptionsFile,
     CaptionSegment,
     CaptionStyle,
+    Clip,
     PositionOverride,
     split_segment,
 )
@@ -93,6 +94,7 @@ def test_everything_a_project_can_hold_has_words():
         trim_start_ms=1,
         trim_end_ms=2,
         thumbnail={"x": 1},
+        clips=[Clip("A", 1, 2), Clip("B", 3, 4)],
     )
     for key in whole:
         without = {k: v for k, v in whole.items() if k != key}

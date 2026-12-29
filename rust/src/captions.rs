@@ -4174,6 +4174,17 @@ mod tests_proof_copy {
         assert_eq!(with.outro_video.as_deref(), Some("/clips/outro.mp4"));
     }
 
+    #[test]
+    fn a_clip_has_its_name_in_the_file_name() {
+        let base = |label| output_base("/v/talk", label);
+        assert_eq!(base(None), "/v/talk");
+        assert_eq!(base(Some("Clip 1")), "/v/talk_Clip-1");
+        // Nothing in a name may lead to another folder or an odd file.
+        assert_eq!(base(Some("../Hyv\u{e4}: alku/")), "/v/talk_Hyv\u{e4}-alku");
+        assert_eq!(base(Some(" ?/ ")), "/v/talk");
+        assert!(base(Some(&"\u{e4}".repeat(300))).len() < 200);
+    }
+
     #[tokio::test]
     async fn burn_cleans_up_its_temp_dir() {
         // Regressio: burn-polun väliaikaishakemisto (ASS + käyttäjän
