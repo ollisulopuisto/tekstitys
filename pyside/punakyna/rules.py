@@ -80,6 +80,7 @@ _NEG_ALL = _NEG_SG | _NEG_PL | _KIELTO
 _NEG_CLITICS = ('kaan', 'ko', 'ka', 'han', 'pa', 's')
 _NEG_3RD = _fs('ei eivät eikö eivätkö')
 _PRON_KIELTO = {'minä': 'en', 'sinä': 'et', 'hän': 'ei', 'me': 'emme', 'te': 'ette', 'he': 'eivät'}
+_KIELTO_PERS = frozenset(_PRON_KIELTO.values())
 _PIENET_ALKUT = _fs('tammikuu helmikuu maaliskuu huhtikuu toukokuu kesakuu heinakuu elokuu syyskuu lokakuu marraskuu joulukuu maanantai tiistai keskiviikko torstai perjantai lauantai sunnuntai viikko viikonloppu kevat kesa syksy talvi')
 _NON_ADJ_SKIP = _fs('ja tai sekä eli mutta vaan sillä että jotta koska kun kunnes jos vaikka jollei ellei kunhan mikäli kuin on ovat oli olivat ei en et emme ette eivät ole olla niin vain myös jo vielä nyt siis kuten kanssa ilman yli alle ennen jälkeen mukaan aikana vuonna klo kello hän he me te minä sinä se ne tämä nämä tuo nuo joka jotka mikä mitkä mitä sitä moni monet usea useat harva harvat muu muut eri eräs eräät toinen toiset kumpikin molemmat sellainen sellaiset tällainen tällaiset kaikki')
 _SG_SUBJ_SKIP = _fs('kaikki moni joku jokainen kukaan mikään')
@@ -350,7 +351,9 @@ def _r_negation(c):
                 if not _conneg_ok(an, plural):
                     c.add(nxt.start, nxt.end, 'Kieltoverbin liittomuoto: kieltoverbin kanssa käytetään konnegatiivia (esim. "en tiennyt", "emme tienneet", ei "en tienneet").', rule='NEG_CONNEGATIVE', cat='grammar', sev='error')
                 break
-        if i + 1 < len(c.words) and (want := _PRON_KIELTO.get(low)) and c.low[i + 1] in _PRON_KIELTO.values() and c.low[i + 1] != want:
+        # Pilkku ("olin minä, ei hän") ja rinnastus ("sinä ja minä emme") eivät ole virheitä.
+        if (i + 1 < len(c.words) and (want := _PRON_KIELTO.get(low)) and c.low[i + 1] in _KIELTO_PERS and c.low[i + 1] != want
+                and c.empty[i] and not (i and (c.low[i - 1] in ('ja', 'sekä', 'tai', 'eli') or (c.low[i - 1] == 'että' and 'sekä' in c.wset)))):
             cur = c.words[i + 1]
             c.add(cur.start, cur.end, f'Kieltosanan kongruenssi: pronominin "{c.words[i].text}" kanssa käytetään muotoa "{want}".', [want], rule='NEG_NUMBER', cat='grammar', sev='error')
 

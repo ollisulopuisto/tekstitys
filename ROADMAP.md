@@ -23,7 +23,6 @@
 - **Fonts by their menu name:** a font whose menu name libass does not know was burned in Helvetica (`libass_name`).
 
 ## Open
-- Punakynä's own repo still has the bug patched here: "Minä eivät" is not found, and "He ei" suggests "eivat" (`_PRON_KIELTO` in its `rules.py`).
 - `render-alpha` draws no progress bar and no end text.
 - The window texts of clips, transcript import, progress bar and end text wait for Olli's review.
 - The glow around the letters shows in the preview but is not sent to the video render (`glowEffect` is missing from both the window's and the API's `burn` call).
