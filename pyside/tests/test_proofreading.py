@@ -231,12 +231,25 @@ def test_a_new_request_stops_the_check_before_it(qtbot, monkeypatch):
         pass
 
 
+def test_the_voikko_of_this_computer_is_used(monkeypatch):
+    """From source on a Mac with Homebrew's Voikko: the library was found for the
+    first check, but the dictionary was then opened by its bare name, which macOS
+    does not look for in Homebrew's folder. Proofreading said it was unavailable."""
+    from punakyna import backend_voikko
+
+    monkeypatch.delenv("PUNAKYNA_LIBVOIKKO_PATH", raising=False)
+    monkeypatch.setattr(backend_voikko, "_VOIKKO", None)
+    p.dictionary.cache_clear()
+    p._check.cache_clear()
+    rows = p.check_snapshot((p.Cue("Tämä on kisssa."),), "errors")
+    p.dictionary.cache_clear()
+    assert "kissa" in rows[0][0].replacements
+
+
 def test_a_word_is_looked_up_once(monkeypatch):
     """Suggestions for a word Voikko does not know take 15 ms each time, which in
     a one-hour English video added up to 23 s."""
-    from punakyna import backend_voikko
-
-    voikko = backend_voikko.get_voikko()
+    voikko = p.dictionary()._voikko
     asked = []
     real = voikko.suggest
     monkeypatch.setattr(voikko, "suggest", lambda w: asked.append(w) or real(w))
