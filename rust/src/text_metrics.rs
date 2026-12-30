@@ -231,8 +231,7 @@ pub fn libass_name(family: &str) -> String {
         if named(1).chain(named(4)).any(|n| n == family) {
             return None;
         }
-        let full = named(4).next();
-        full
+        named(4).next()
     };
     full_name().unwrap_or_else(|| family.into())
 }
