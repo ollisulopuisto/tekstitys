@@ -7,6 +7,8 @@ and this project adheres to [Calendar Versioning](https://calver.org/) (`vYY.MM.
 
 ## [Unreleased]
 
+## [v26.12.30.1] - 2026-12-30
+
 ### Added
 
 - Several clips from one video. Each clip has a tab over the timeline, its own start
