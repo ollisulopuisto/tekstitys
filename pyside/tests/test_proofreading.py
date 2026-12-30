@@ -171,6 +171,14 @@ def test_hardened_typography_patterns_keep_matches():
 
 
 @pytest.mark.parametrize(
+    "text",
+    ["Sinä ja minä emme tiedä.", "Se olin minä, ei hän.", "Sekä hän että me emme."],
+)
+def test_a_negation_of_another_subject_is_not_an_error(text):
+    assert p.check_snapshot((p.Cue(text),), "errors") == ((),)
+
+
+@pytest.mark.parametrize(
     "text, rule",
     [
         ("Tule tänne  !", "TYPO_SPACE_BEFORE_PUNCT"),
